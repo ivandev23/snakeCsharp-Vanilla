@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Culebrita.csproj" />
+  <Project Path="Culebrita.Web/Culebrita.Web.csproj" />
+</Solution>
