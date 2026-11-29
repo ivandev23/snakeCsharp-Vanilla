@@ -12,3 +12,4 @@
 /home/nuz/CulebritaC#/Culebrita/obj/Debug/net10.0/Culebrita.pdb
 /home/nuz/CulebritaC#/Culebrita/obj/Debug/net10.0/Culebrita.genruntimeconfig.cache
 /home/nuz/CulebritaC#/Culebrita/obj/Debug/net10.0/ref/Culebrita.dll
+/home/nuz/CulebritaC#/Culebrita/obj/Debug/net10.0/Culebrita.sourcelink.json
