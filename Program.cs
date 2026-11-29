@@ -1,13 +1,12 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
 using System.Threading;
+using Culebrita.Core;
 
 class Program
 {
-    static int ancho = 30; // ahora en celdas (cada celda ocupa 2 caracteres)
-    static int alto = 20;
+    const int AnchoTablero = 29;
+    const int AltoTablero = 19;
 
     static void Main()
     {
@@ -15,97 +14,87 @@ class Program
         Console.CursorVisible = false;
         Console.Clear();
 
+        var juego = new Juego(AnchoTablero, AltoTablero, Dificultad.Normal);
+        juego.Iniciar();
+
         DibujarBordes();
+        DibujarTodo(juego);
 
-        var culebra = new List<(int x, int y)> { (10, 10), (9, 10), (8, 10) };
-        var random = new Random();
-        var comida = NuevaComida(culebra, random);
-        int dx = 1, dy = 0;
-        int puntos = 0;
-        int velocidad = 120;
-
-        var direcciones = new Queue<(int dx, int dy)>();
         var reloj = Stopwatch.StartNew();
 
-        // Dibujo inicial (solo una vez)
-        foreach (var p in culebra) Pintar(p.x, p.y, ConsoleColor.Green);
-        Pintar(culebra[0].x, culebra[0].y, ConsoleColor.Yellow);
-        Pintar(comida.x, comida.y, ConsoleColor.Red);
-        MostrarPuntos(puntos);
-
-        while (true)
+        while (juego.Estado is EstadoJuego.Jugando or EstadoJuego.Pausado)
         {
-            // 1. Leer TODAS las teclas pendientes y guardarlas en la cola
             while (Console.KeyAvailable)
             {
                 var tecla = Console.ReadKey(true).Key;
-                var ultima = direcciones.Count > 0 ? direcciones.Last() : (dx, dy);
-
-                (int dx, int dy) nuevaDir = tecla switch
+                if (tecla == ConsoleKey.Spacebar)
                 {
-                    ConsoleKey.UpArrow    => (0, -1),
-                    ConsoleKey.DownArrow  => (0, 1),
-                    ConsoleKey.LeftArrow  => (-1, 0),
-                    ConsoleKey.RightArrow => (1, 0),
-                    _ => ultima
+                    juego.AlternarPausa();
+                    MostrarEstadoPausa(juego.Estado == EstadoJuego.Pausado, juego.Puntos);
+                    continue;
+                }
+
+                Direccion? nuevaDir = tecla switch
+                {
+                    ConsoleKey.UpArrow or ConsoleKey.W => Direccion.Arriba,
+                    ConsoleKey.DownArrow or ConsoleKey.S => Direccion.Abajo,
+                    ConsoleKey.LeftArrow or ConsoleKey.A => Direccion.Izquierda,
+                    ConsoleKey.RightArrow or ConsoleKey.D => Direccion.Derecha,
+                    _ => null
                 };
 
-                bool esReversa = nuevaDir.dx == -ultima.dx && nuevaDir.dy == -ultima.dy;
-                if (nuevaDir != ultima && !esReversa && direcciones.Count < 3)
-                    direcciones.Enqueue(nuevaDir);
+                if (nuevaDir is Direccion dir)
+                    juego.EncolarDireccion(dir);
             }
 
-            // 2. Esperar hasta que toque moverse (sin bloquear el teclado)
-            if (reloj.ElapsedMilliseconds < velocidad)
+            if (juego.Estado == EstadoJuego.Pausado || reloj.ElapsedMilliseconds < juego.VelocidadActualMs)
             {
                 Thread.Sleep(1);
                 continue;
             }
             reloj.Restart();
 
-            // 3. Tomar la siguiente dirección de la cola
-            if (direcciones.Count > 0)
-                (dx, dy) = direcciones.Dequeue();
+            var cabezaAnterior = juego.Culebra.Cabeza;
+            var colaAnterior = juego.Culebra.Segmentos[^1];
 
-            // 4. Calcular nueva cabeza
-            var cabeza = culebra[0];
-            var nueva = (x: cabeza.x + dx, y: cabeza.y + dy);
+            juego.Actualizar();
 
-            // 5. Revisar choques
-            if (nueva.x <= 0 || nueva.x >= ancho || nueva.y <= 0 || nueva.y >= alto
-                || culebra.Contains(nueva))
+            if (juego.Estado is EstadoJuego.GameOver or EstadoJuego.Victoria)
                 break;
 
-            // 6. Pintar SOLO lo que cambia
-            Pintar(cabeza.x, cabeza.y, ConsoleColor.Green);   // la cabeza vieja ahora es cuerpo
-            culebra.Insert(0, nueva);
-            Pintar(nueva.x, nueva.y, ConsoleColor.Yellow);    // cabeza nueva
+            Pintar(cabezaAnterior.X + 1, cabezaAnterior.Y + 1, ConsoleColor.Green);
+            Pintar(juego.Culebra.Cabeza.X + 1, juego.Culebra.Cabeza.Y + 1, ConsoleColor.Yellow);
 
-            if (nueva == comida)
+            if (juego.AcabaDeComer)
             {
-                puntos++;
-                if (velocidad > 50) velocidad -= 4;
-                comida = NuevaComida(culebra, random);
-                Pintar(comida.x, comida.y, ConsoleColor.Red);
-                MostrarPuntos(puntos);
+                Pintar(juego.Comida.Posicion.X + 1, juego.Comida.Posicion.Y + 1, ConsoleColor.Red);
+                MostrarPuntos(juego.Puntos);
             }
             else
             {
-                var cola = culebra[^1];
-                Borrar(cola.x, cola.y);
-                culebra.RemoveAt(culebra.Count - 1);
+                Borrar(colaAnterior.X + 1, colaAnterior.Y + 1);
             }
         }
 
-        // Game Over
-        Console.ForegroundColor = ConsoleColor.Magenta;
-        Console.SetCursorPosition(ancho - 5, alto / 2);
-        Console.Write("GAME OVER!");
-        Console.SetCursorPosition(0, alto + 3);
+        Console.ForegroundColor = juego.Estado == EstadoJuego.Victoria
+            ? ConsoleColor.Green
+            : ConsoleColor.Magenta;
+        Console.SetCursorPosition(AnchoTablero - 4, (AltoTablero + 1) / 2);
+        Console.Write(juego.Estado == EstadoJuego.Victoria ? "GANASTE!" : "GAME OVER!");
+        Console.SetCursorPosition(0, AltoTablero + 4);
         Console.ResetColor();
     }
 
-    // Pinta una celda (2 caracteres de ancho para que se vea cuadrada)
+    static void DibujarTodo(Juego juego)
+    {
+        foreach (var p in juego.Culebra.Segmentos)
+            Pintar(p.X + 1, p.Y + 1, ConsoleColor.Green);
+
+        Pintar(juego.Culebra.Cabeza.X + 1, juego.Culebra.Cabeza.Y + 1, ConsoleColor.Yellow);
+        Pintar(juego.Comida.Posicion.X + 1, juego.Comida.Posicion.Y + 1, ConsoleColor.Red);
+        MostrarPuntos(juego.Puntos);
+    }
+
     static void Pintar(int x, int y, ConsoleColor color)
     {
         Console.SetCursorPosition(x * 2, y);
@@ -122,31 +111,31 @@ class Program
     static void MostrarPuntos(int puntos)
     {
         Console.ForegroundColor = ConsoleColor.White;
-        Console.SetCursorPosition(0, alto + 1);
+        Console.SetCursorPosition(0, AltoTablero + 2);
         Console.Write($"Puntos: {puntos}   ");
+    }
+
+    static void MostrarEstadoPausa(bool pausado, int puntos)
+    {
+        Console.ForegroundColor = ConsoleColor.Yellow;
+        Console.SetCursorPosition(0, AltoTablero + 2);
+        Console.Write(pausado ? $"Puntos: {puntos}  [PAUSA]   " : $"Puntos: {puntos}            ");
     }
 
     static void DibujarBordes()
     {
-        for (int x = 0; x <= ancho; x++)
+        int maxX = AnchoTablero + 1;
+        int maxY = AltoTablero + 1;
+
+        for (int x = 0; x <= maxX; x++)
         {
             Pintar(x, 0, ConsoleColor.DarkCyan);
-            Pintar(x, alto, ConsoleColor.DarkCyan);
+            Pintar(x, maxY, ConsoleColor.DarkCyan);
         }
-        for (int y = 0; y <= alto; y++)
+        for (int y = 0; y <= maxY; y++)
         {
             Pintar(0, y, ConsoleColor.DarkCyan);
-            Pintar(ancho, y, ConsoleColor.DarkCyan);
+            Pintar(maxX, y, ConsoleColor.DarkCyan);
         }
-    }
-
-    static (int x, int y) NuevaComida(List<(int x, int y)> culebra, Random random)
-    {
-        (int x, int y) pos;
-        do
-        {
-            pos = (random.Next(1, ancho), random.Next(1, alto));
-        } while (culebra.Contains(pos));
-        return pos;
     }
 }
