@@ -17,9 +17,10 @@ class Program
 
         var culebra = new List<(int x, int y)> { (10, 10), (9, 10), (8, 10) };
         var random = new Random();
-        var comida = (x: random.Next(1, ancho), y: random.Next(1, alto));
+        var comida = NuevaComida(culebra, random); // ← cambio
         int dx = 1, dy = 0;
         int puntos = 0;
+        int velocidad = 150;
 
         while (true)
         {
@@ -48,7 +49,8 @@ class Program
             if (nueva == comida)
             {
                 puntos++;
-                comida = (random.Next(1, ancho), random.Next(1, alto));
+                if (velocidad > 50) velocidad -= 5;
+                comida = NuevaComida(culebra, random); // ← cambio
             }
             else
             {
@@ -75,10 +77,10 @@ class Program
             Console.SetCursorPosition(0, alto + 1);
             Console.Write($"Puntos: {puntos}");
 
-            Thread.Sleep(100);
-        } // ← aquí termina el while
+            Thread.Sleep(velocidad);
+        }
 
-        // Game Over (fuera del while)
+        // Game Over
         Console.ForegroundColor = ConsoleColor.Magenta;
         Console.SetCursorPosition(ancho / 2 - 5, alto / 2);
         Console.Write("GAME OVER!");
@@ -99,5 +101,15 @@ class Program
             Console.SetCursorPosition(0, y); Console.Write("█");
             Console.SetCursorPosition(ancho, y); Console.Write("█");
         }
+    }
+
+    static (int x, int y) NuevaComida(List<(int x, int y)> culebra, Random random)
+    {
+        (int x, int y) pos;
+        do
+        {
+            pos = (random.Next(1, ancho), random.Next(1, alto));
+        } while (culebra.Contains(pos));
+        return pos;
     }
 }
