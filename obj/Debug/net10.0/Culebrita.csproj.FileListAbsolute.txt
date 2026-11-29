@@ -1,0 +1,14 @@
+/home/nuz/CulebritaC#/Culebrita/bin/Debug/net10.0/Culebrita
+/home/nuz/CulebritaC#/Culebrita/bin/Debug/net10.0/Culebrita.deps.json
+/home/nuz/CulebritaC#/Culebrita/bin/Debug/net10.0/Culebrita.runtimeconfig.json
+/home/nuz/CulebritaC#/Culebrita/bin/Debug/net10.0/Culebrita.dll
+/home/nuz/CulebritaC#/Culebrita/bin/Debug/net10.0/Culebrita.pdb
+/home/nuz/CulebritaC#/Culebrita/obj/Debug/net10.0/Culebrita.GeneratedMSBuildEditorConfig.editorconfig
+/home/nuz/CulebritaC#/Culebrita/obj/Debug/net10.0/Culebrita.AssemblyInfoInputs.cache
+/home/nuz/CulebritaC#/Culebrita/obj/Debug/net10.0/Culebrita.AssemblyInfo.cs
+/home/nuz/CulebritaC#/Culebrita/obj/Debug/net10.0/Culebrita.csproj.CoreCompileInputs.cache
+/home/nuz/CulebritaC#/Culebrita/obj/Debug/net10.0/Culebrita.dll
+/home/nuz/CulebritaC#/Culebrita/obj/Debug/net10.0/refint/Culebrita.dll
+/home/nuz/CulebritaC#/Culebrita/obj/Debug/net10.0/Culebrita.pdb
+/home/nuz/CulebritaC#/Culebrita/obj/Debug/net10.0/Culebrita.genruntimeconfig.cache
+/home/nuz/CulebritaC#/Culebrita/obj/Debug/net10.0/ref/Culebrita.dll
