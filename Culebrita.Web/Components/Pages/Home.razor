@@ -90,7 +90,7 @@
                         class="theme-toggle"
                         @onclick="AlternarTema"
                         title="Cambiar entre modo oscuro y claro">
-                    <svg class="theme-icon" aria-hidden="true">
+                    <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                         <use href="@($"{Assets["icons.svg"]}#{(_esModoOscuro ? "sun" : "moon")}")" />
                     </svg>
                     <span>@(_esModoOscuro ? "Claro" : "Oscuro")</span>
