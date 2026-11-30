@@ -12,7 +12,7 @@
                     <svg class="ranking-trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                         <use href="@($"{Assets["icons.svg"]}#user")" />
                     </svg>
-                    <h2 class="modal-title">Tu perfil</h2>
+                    <h2 class="modal-title">@(EsEdicion ? "Editar perfil" : "Tu perfil")</h2>
                 </div>
 
                 <button type="button" class="modal-close" @onclick="OnCerrarClick" aria-label="Cerrar perfil">
@@ -66,7 +66,14 @@
                         class="btn-primary"
                         disabled="@_guardandoPerfil"
                         @onclick="GuardarPerfilAsync">
-                    @(_guardandoPerfil ? "Entrando..." : "Entrar al ranking")
+                    @if (_guardandoPerfil)
+                    {
+                        <span>Guardando...</span>
+                    }
+                    else
+                    {
+                        <span>@(EsEdicion ? "Guardar cambios" : "Entrar al ranking")</span>
+                    }
                 </button>
 
                 <p class="form-note">Solo se permite un jugador por navegador.</p>
@@ -92,13 +99,29 @@
     private string? _fotoPreviewDataUrl;
     private string? _errorPerfil;
     private bool _guardandoPerfil;
+    private bool _eraVisible;
+
+    private bool EsEdicion => JugadorActual is not null;
 
     private sealed record PerfilLocalCache(string Id, string Nombre, string? FotoDataUrl);
 
     protected override void OnParametersSet()
     {
-        if (!Visible)
+        if (Visible && !_eraVisible)
+        {
             _errorPerfil = null;
+            if (JugadorActual is not null)
+            {
+                _nombrePerfil = JugadorActual.Nombre;
+                _fotoPreviewDataUrl = JugadorActual.FotoDataUrl;
+            }
+        }
+        else if (!Visible)
+        {
+            _errorPerfil = null;
+        }
+
+        _eraVisible = Visible;
     }
 
     private async Task AlSeleccionarFotoAsync()
@@ -116,12 +139,6 @@
 
     private async Task GuardarPerfilAsync()
     {
-        if (JugadorActual is not null)
-        {
-            _errorPerfil = "Este navegador ya tiene un perfil registrado.";
-            return;
-        }
-
         var id = !string.IsNullOrWhiteSpace(PlayerId)
             ? PlayerId
             : await JS.InvokeAsync<string>("snakeGame.getOrCreatePlayerId");
@@ -131,12 +148,14 @@
 
         try
         {
-            var resultado = await RankingService.RegistrarJugadorAsync(
-                id,
-                _nombrePerfil,
-                _fotoPreviewDataUrl,
-                RecordActual,
-                DificultadActual);
+            var resultado = EsEdicion
+                ? await RankingService.ActualizarPerfilAsync(id, _nombrePerfil, _fotoPreviewDataUrl)
+                : await RankingService.RegistrarJugadorAsync(
+                    id,
+                    _nombrePerfil,
+                    _fotoPreviewDataUrl,
+                    RecordActual,
+                    DificultadActual);
 
             if (!resultado.Exito || resultado.Jugador is null)
             {

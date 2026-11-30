@@ -515,15 +515,23 @@
 
         playNewRecord() {
             unlockAudio();
-            const notes = [523.25, 659.25, 783.99, 987.77];
+            const notes = [523.25, 659.25, 783.99, 1046.50, 1318.51];
             notes.forEach((f, idx) => {
                 playTone({
                     freq: f,
+                    type: "triangle",
+                    gainPeak: 0.16,
+                    attack: 0.008,
+                    duration: 0.34,
+                    delay: idx * 0.065
+                });
+                playTone({
+                    freq: f * 2,
                     type: "sine",
-                    gainPeak: 0.09,
-                    attack: 0.012,
-                    duration: 0.35,
-                    delay: idx * 0.075
+                    gainPeak: 0.075,
+                    attack: 0.008,
+                    duration: 0.28,
+                    delay: idx * 0.065
                 });
             });
         },

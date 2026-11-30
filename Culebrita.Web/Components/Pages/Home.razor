@@ -18,7 +18,10 @@
         <div class="landing-topbar-actions">
             @if (_jugadorActual is not null)
             {
-                <div class="player-chip">
+                <button type="button"
+                        class="player-chip clickable"
+                        @onclick="AbrirModalPerfil"
+                        title="Toca para editar tu perfil">
                     @if (!string.IsNullOrWhiteSpace(_jugadorActual.FotoDataUrl))
                     {
                         <img class="avatar-circle xs" src="@_jugadorActual.FotoDataUrl" alt="@_jugadorActual.Nombre" />
@@ -29,7 +32,7 @@
                     }
                     <span class="player-chip-name">@_jugadorActual.Nombre</span>
                     <span class="player-chip-score">@_jugadorActual.MejorPuntaje pts</span>
-                </div>
+                </button>
             }
             else
             {
@@ -76,7 +79,7 @@
         </div>
 
         <div class="hero-stage" @ref="_heroWrapperRef">
-            <img class="board-bg-image" src="@Assets["fondo.webp"]" alt="" aria-hidden="true" />
+            <img class="board-bg-image" src="@Assets["bosque-verde.svg"]" alt="" aria-hidden="true" />
             <canvas class="board-canvas" @ref="_heroCanvasRef"></canvas>
             <div class="hero-stage-tag">DEMO EN VIVO</div>
         </div>
@@ -204,9 +207,6 @@
 
     private void AbrirModalPerfil()
     {
-        if (_jugadorActual is not null)
-            return;
-
         _cerrandoModalPerfil = false;
         _mostrarModalPerfil = true;
     }

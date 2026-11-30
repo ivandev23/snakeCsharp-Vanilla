@@ -23,6 +23,14 @@
     let particles = [];
     let themeColors = {};
 
+    let camCols = 20;
+    let camFromCols = 20;
+    let camTargetCols = 20;
+    let camShift = 0;
+    let camFromShift = 0;
+    let camZoomStart = 0;
+    const CAM_ZOOM_MS = 950;
+
     let keyDownHandler = null;
     let touchStartHandler = null;
     let touchMoveHandler = null;
@@ -89,8 +97,8 @@
         const size = Math.max(200, Math.floor(Math.min(rect.width, rect.height)));
         const dpr = window.devicePixelRatio || 1;
 
-        canvas.style.width = `${size}px`;
-        canvas.style.height = `${size}px`;
+        canvas.style.width = "100%";
+        canvas.style.height = "100%";
         canvas.width = Math.floor(size * dpr);
         canvas.height = Math.floor(size * dpr);
 
@@ -139,7 +147,7 @@
         targetCtx.fill();
     }
 
-    function drawGrid(boardWidth, cols, rows, targetCtx = ctx, boardHeight = boardWidth) {
+    function drawGrid(boardWidth, cols, rows, targetCtx = ctx, boardHeight = boardWidth, offsetCells = 0, totalCols = cols, totalRows = rows) {
         const cellW = boardWidth / cols;
         const cellH = boardHeight / rows;
 
@@ -151,14 +159,16 @@
         targetCtx.lineWidth = 1;
         targetCtx.beginPath();
 
-        for (let x = 1; x < cols; x++) {
-            const px = Math.floor(x * cellW) + 0.5;
+        for (let x = 1; x < totalCols; x++) {
+            const px = Math.floor((x - offsetCells) * cellW) + 0.5;
+            if (px <= 0 || px >= boardWidth) continue;
             targetCtx.moveTo(px, 0);
             targetCtx.lineTo(px, boardHeight);
         }
 
-        for (let y = 1; y < rows; y++) {
-            const py = Math.floor(y * cellH) + 0.5;
+        for (let y = 1; y < totalRows; y++) {
+            const py = Math.floor((y - offsetCells) * cellH) + 0.5;
+            if (py <= 0 || py >= boardHeight) continue;
             targetCtx.moveTo(0, py);
             targetCtx.lineTo(boardWidth, py);
         }
@@ -356,7 +366,25 @@
             const boardSize = canvas.width / dpr;
             const cols = currentSnapshot.cols || 20;
             const rows = currentSnapshot.rows || 20;
-            const cell = boardSize / cols;
+
+            let visCols = cols;
+            let visShift = 0;
+            if (camTargetCols > 0) {
+                const elapsed = now - camZoomStart;
+                if (elapsed < CAM_ZOOM_MS && camFromCols !== camTargetCols) {
+                    const raw = Math.min(1, Math.max(0, elapsed / CAM_ZOOM_MS));
+                    const ease = 1 - Math.pow(1 - raw, 3);
+                    camCols = camFromCols + (camTargetCols - camFromCols) * ease;
+                    camShift = camFromShift * (1 - ease);
+                } else {
+                    camCols = camTargetCols;
+                    camShift = 0;
+                }
+                visCols = camCols;
+                visShift = camShift;
+            }
+
+            const cell = boardSize / visCols;
 
             let t = 1;
             if (currentSnapshot.state === "Jugando") {
@@ -364,11 +392,17 @@
                 t = Math.min(1, Math.max(0, (now - tickStartTime) / duration));
             }
 
-            drawGrid(boardSize, cols, rows);
+            drawGrid(boardSize, visCols, visCols, ctx, boardSize, visShift, cols, rows);
+
+            ctx.save();
+            if (visShift !== 0) {
+                ctx.translate(-visShift * cell, -visShift * cell);
+            }
             if (currentSnapshot.state !== "Victoria") {
                 drawApple(currentSnapshot.food, cell, now);
             }
             drawSnake(currentSnapshot, cell, t);
+            ctx.restore();
             updateAndDrawParticles();
         }
 
@@ -476,6 +510,12 @@
             boardWrapper = wrapperElement;
             dotNetRef = netRef;
             particles = [];
+            camCols = 20;
+            camFromCols = 20;
+            camTargetCols = 20;
+            camShift = 0;
+            camFromShift = 0;
+            camZoomStart = 0;
 
             readThemeColors();
             resizeCanvas();
@@ -489,19 +529,37 @@
 
         updateState(snapshot) {
             const wasPlaying = currentSnapshot?.state === "Jugando";
+            const now = performance.now();
             currentSnapshot = snapshot;
 
+            const nextCols = snapshot.cols || 20;
+            if (nextCols !== camTargetCols) {
+                if (nextCols > camTargetCols) {
+                    const deltaShift = (nextCols - camTargetCols) / 2;
+                    camFromCols = camCols;
+                    camTargetCols = nextCols;
+                    camFromShift = camShift + deltaShift;
+                    camZoomStart = now;
+                } else {
+                    camCols = nextCols;
+                    camFromCols = nextCols;
+                    camTargetCols = nextCols;
+                    camShift = 0;
+                    camFromShift = 0;
+                }
+            }
+
             if (snapshot.state === "Jugando") {
-                tickStartTime = performance.now();
+                tickStartTime = now;
             } else if (!wasPlaying) {
-                tickStartTime = performance.now();
+                tickStartTime = now;
             }
 
             if (snapshot.ateFood && snapshot.eatenPos && canvas) {
                 const dpr = window.devicePixelRatio || 1;
                 const boardSize = canvas.width / dpr;
-                const cell = boardSize / (snapshot.cols || 20);
-                spawnParticles(snapshot.eatenPos.x, snapshot.eatenPos.y, cell);
+                const cell = boardSize / (camCols || nextCols);
+                spawnParticles(snapshot.eatenPos.x - camShift, snapshot.eatenPos.y - camShift, cell);
             }
         },
 
@@ -697,8 +755,8 @@
         const h = Math.max(150, Math.floor(w * (HERO_ROWS / HERO_COLS)));
         const dpr = window.devicePixelRatio || 1;
 
-        heroCanvas.style.width = `${w}px`;
-        heroCanvas.style.height = `${h}px`;
+        heroCanvas.style.width = "100%";
+        heroCanvas.style.height = "100%";
         heroCanvas.width = Math.floor(w * dpr);
         heroCanvas.height = Math.floor(h * dpr);
 

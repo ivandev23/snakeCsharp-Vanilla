@@ -13,10 +13,10 @@
     <div class="game-shell">
         <section class="board-column">
             <div class="board-stage @ObtenerClaseTamanoTablero()" @ref="_boardWrapperRef">
-                <img class="board-bg-image" src="@Assets["fondo.webp"]" alt="" aria-hidden="true" />
+                <img class="board-bg-image" src="@Assets["bosque-verde.svg"]" alt="" aria-hidden="true" />
                 <img class="board-bg-storm @(_juego.Puntos >= 20 ? "visible" : "")" src="@Assets["bosque-lluvia.svg"]" alt="" aria-hidden="true" />
                 <img class="board-bg-winter @(_juego.Puntos >= 45 ? "visible" : "")" src="@Assets["bosque-invierno.svg"]" alt="" aria-hidden="true" />
-                <img class="board-bg-autumn @(_juego.Puntos >= 70 ? "visible" : "")" src="@Assets["bosque-otono.svg"]" alt="" aria-hidden="true" />
+                <img class="board-bg-autumn @(_juego.Puntos >= 60 ? "visible" : "")" src="@Assets["bosque-otono.svg"]" alt="" aria-hidden="true" />
                 <canvas class="board-canvas" @ref="_canvasRef"></canvas>
 
                 @if (!string.IsNullOrEmpty(_textoAvisoFase))
@@ -151,7 +151,10 @@
 
                 @if (_jugadorActual is not null)
                 {
-                    <div class="player-pill">
+                    <button type="button"
+                            class="player-pill clickable"
+                            @onclick="AbrirModalPerfil"
+                            title="Toca para editar tu perfil">
                         @if (!string.IsNullOrWhiteSpace(_jugadorActual.FotoDataUrl))
                         {
                             <img class="avatar-circle sm" src="@_jugadorActual.FotoDataUrl" alt="@_jugadorActual.Nombre" />
@@ -162,9 +165,9 @@
                         }
                         <div class="player-pill-info">
                             <span class="player-pill-name">@_jugadorActual.Nombre</span>
-                            <span class="player-pill-sub">En el ranking • @_jugadorActual.MejorPuntaje pts</span>
+                            <span class="player-pill-sub">Editar perfil • @_jugadorActual.MejorPuntaje pts</span>
                         </div>
-                    </div>
+                    </button>
                 }
                 else
                 {
@@ -249,7 +252,7 @@
     private const string MutedStorageKey = "culebrita_muted";
     private const string ProfileStorageKey = "culebrita_player_profile";
 
-    private readonly Juego _juego = new(ancho: 20, alto: 20, dificultad: Dificultad.Normal);
+    private readonly Juego _juego = new(ancho: 20, alto: 20, dificultad: Dificultad.Normal, expandirPorFases: true);
 
     private ElementReference _canvasRef;
     private ElementReference _boardWrapperRef;
@@ -360,7 +363,9 @@
             if (_jugadorActual is not null)
             {
                 _ultimoPuntajeSincronizado = _jugadorActual.MejorPuntaje;
-                if (_record > _jugadorActual.MejorPuntaje)
+                if (_jugadorActual.MejorPuntaje > _record)
+                    _record = _jugadorActual.MejorPuntaje;
+                else if (_record > _jugadorActual.MejorPuntaje)
                 {
                     await RankingService.ActualizarPuntajeAsync(_playerId, _record, _juego.Dificultad.Nombre);
                     _jugadorActual = await RankingService.ObtenerPorIdAsync(_playerId);
@@ -401,9 +406,6 @@
 
     private async Task AbrirModalPerfil()
     {
-        if (_jugadorActual is not null)
-            return;
-
         if (_juego.Estado == EstadoJuego.Jugando)
             await AlternarPausa();
 
@@ -433,12 +435,13 @@
 
     private async Task AlGuardarPerfilAsync(JugadorRanking jugador)
     {
+        bool estabaEditando = _jugadorActual is not null;
         _jugadorActual = jugador;
         _ultimoPuntajeSincronizado = jugador.MejorPuntaje;
         _ranking = await RankingService.ObtenerRankingAsync();
         _mostrarModalPerfil = false;
         _cerrandoModalPerfil = false;
-        _mostrarModalRanking = true;
+        _mostrarModalRanking = !estabaEditando;
     }
 
     [JSInvokable]
@@ -696,8 +699,16 @@
             recordActualizado = true;
             if (recordPrevio > 0 && !_recordCelebradoEnPartida)
             {
+                bool yaHuboCambioFase = _esperaTransicionFase;
                 _recordCelebradoEnPartida = true;
                 superoRecordAhora = true;
+                _esperaTransicionFase = true;
+                _juego.Culebra.FijarSnapshotActual();
+
+                var texto = yaHuboCambioFase && !string.IsNullOrEmpty(_textoAvisoFase)
+                    ? $"{_textoAvisoFase} • ¡Felicidades!"
+                    : "¡Felicidades!";
+                ActivarAvisoFase(texto, "record-warning-text");
             }
         }
 

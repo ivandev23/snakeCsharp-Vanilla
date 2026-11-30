@@ -85,6 +85,15 @@ public sealed class Culebra
         _segmentosAnteriores.AddRange(_segmentos);
     }
 
+    public void Desplazar(int dx, int dy)
+    {
+        for (int i = 0; i < _segmentos.Count; i++)
+            _segmentos[i] = new Punto(_segmentos[i].X + dx, _segmentos[i].Y + dy);
+
+        for (int i = 0; i < _segmentosAnteriores.Count; i++)
+            _segmentosAnteriores[i] = new Punto(_segmentosAnteriores[i].X + dx, _segmentosAnteriores[i].Y + dy);
+    }
+
     public bool Contiene(Punto punto, bool ignorarCola = false)
     {
         int limite = ignorarCola && _segmentos.Count > 1

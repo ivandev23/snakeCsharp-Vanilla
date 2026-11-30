@@ -225,6 +225,78 @@ public sealed class RankingService : IAsyncDisposable
         return (true, null, Clonar(nuevo));
     }
 
+    public async Task<(bool Exito, string? Error, JugadorRanking? Jugador)> ActualizarPerfilAsync(
+        string playerId,
+        string nombre,
+        string? fotoDataUrl)
+    {
+        if (string.IsNullOrWhiteSpace(playerId) || playerId.Length > 80)
+            return (false, "Identificador de navegador inválido.", null);
+
+        var nombreLimpio = (nombre ?? string.Empty).Trim();
+        if (nombreLimpio.Length < 2)
+            return (false, "Escribe un nombre de al menos 2 caracteres.", null);
+
+        if (nombreLimpio.Length > MaxNombreLongitud)
+            nombreLimpio = nombreLimpio[..MaxNombreLongitud];
+
+        string? fotoValidada = null;
+        if (!string.IsNullOrWhiteSpace(fotoDataUrl))
+        {
+            if (!EsFotoValida(fotoDataUrl))
+                return (false, "La imagen seleccionada no es válida o es demasiado pesada.", null);
+
+            fotoValidada = fotoDataUrl;
+        }
+
+        if (_dataSource is not null)
+        {
+            await AsegurarEsquemaPostgresAsync();
+            await using var conn = await _dataSource.OpenConnectionAsync();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                UPDATE jugadores_ranking
+                SET nombre = @nombre,
+                    foto_data_url = @foto
+                WHERE id = @id
+                RETURNING id, nombre, foto_data_url, mejor_puntaje, dificultad_mejor_puntaje, fecha_registro, ultima_actualizacion;
+                """;
+            cmd.Parameters.AddWithValue("id", playerId);
+            cmd.Parameters.AddWithValue("nombre", nombreLimpio);
+            cmd.Parameters.AddWithValue("foto", (object?)fotoValidada ?? DBNull.Value);
+
+            await using var reader = await cmd.ExecuteReaderAsync();
+            if (!await reader.ReadAsync())
+                return (false, "No se encontró el perfil en el ranking.", null);
+
+            var actualizado = LeerJugador(reader);
+            RankingActualizado?.Invoke();
+            return (true, null, actualizado);
+        }
+
+        JugadorRanking? editado;
+        await _lock.WaitAsync();
+        try
+        {
+            await AsegurarCargadoJsonAsync();
+            var jugador = _jugadores.FirstOrDefault(j => j.Id == playerId);
+            if (jugador is null)
+                return (false, "No se encontró el perfil en el ranking.", null);
+
+            jugador.Nombre = nombreLimpio;
+            jugador.FotoDataUrl = fotoValidada;
+            await GuardarJsonAsync();
+            editado = Clonar(jugador);
+        }
+        finally
+        {
+            _lock.Release();
+        }
+
+        RankingActualizado?.Invoke();
+        return (true, null, editado);
+    }
+
     public async Task ActualizarPuntajeAsync(string playerId, int puntaje, string dificultad)
     {
         if (string.IsNullOrWhiteSpace(playerId) || puntaje <= 0)

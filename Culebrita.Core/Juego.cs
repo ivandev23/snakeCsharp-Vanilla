@@ -15,9 +15,12 @@ public enum EstadoJuego
 public sealed class Juego
 {
     private readonly Random _random;
+    private readonly int _anchoInicial;
+    private readonly int _altoInicial;
+    private readonly bool _expandirPorFases;
 
-    public int Ancho { get; }
-    public int Alto { get; }
+    public int Ancho { get; private set; }
+    public int Alto { get; private set; }
     public Dificultad Dificultad { get; private set; }
     public Culebra Culebra { get; }
     public Comida Comida { get; } = new();
@@ -32,11 +35,15 @@ public sealed class Juego
         int ancho = 20,
         int alto = 20,
         Dificultad? dificultad = null,
-        Random? random = null)
+        Random? random = null,
+        bool expandirPorFases = false)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(ancho, 5);
         ArgumentOutOfRangeException.ThrowIfLessThan(alto, 5);
 
+        _anchoInicial = ancho;
+        _altoInicial = alto;
+        _expandirPorFases = expandirPorFases;
         Ancho = ancho;
         Alto = alto;
         Dificultad = dificultad ?? Dificultad.Normal;
@@ -63,6 +70,8 @@ public sealed class Juego
         if (nuevaDificultad is not null)
             Dificultad = nuevaDificultad;
 
+        Ancho = _anchoInicial;
+        Alto = _altoInicial;
         Culebra.Reiniciar(CrearSegmentosIniciales(), Direccion.Derecha);
         Comida.GenerarNueva(Ancho, Alto, Culebra, _random);
 
@@ -168,6 +177,16 @@ public sealed class Juego
             AcabaDeComer = true;
             PosicionComidaAnterior = Comida.Posicion;
 
+            if (_expandirPorFases)
+            {
+                if (Puntos == 20)
+                    ExpandirTablero(_anchoInicial + 6, _altoInicial + 6);
+                else if (Puntos == 45)
+                    ExpandirTablero(_anchoInicial + 12, _altoInicial + 12);
+                else if (Puntos == 60)
+                    ExpandirTablero(_anchoInicial + 18, _altoInicial + 18);
+            }
+
             if (Puntos == 45)
             {
                 // Al llegar a 45 puntos (invierno) baja un poco la velocidad para dar un respiro
@@ -193,5 +212,21 @@ public sealed class Juego
             if (!Comida.GenerarNueva(Ancho, Alto, Culebra, _random))
                 Estado = EstadoJuego.Victoria;
         }
+    }
+
+    private void ExpandirTablero(int nuevoAncho, int nuevoAlto)
+    {
+        if (nuevoAncho <= Ancho && nuevoAlto <= Alto)
+            return;
+
+        int offsetX = (nuevoAncho - Ancho) / 2;
+        int offsetY = (nuevoAlto - Alto) / 2;
+
+        Ancho = nuevoAncho;
+        Alto = nuevoAlto;
+        Culebra.Desplazar(offsetX, offsetY);
+
+        if (PosicionComidaAnterior is Punto pComida)
+            PosicionComidaAnterior = new Punto(pComida.X + offsetX, pComida.Y + offsetY);
     }
 }
