@@ -16,6 +16,10 @@
         </div>
 
         <div class="landing-topbar-actions">
+            <a href="/tenis" class="btn-secondary compact-btn">
+                🎾 Tenis Pixel Art
+            </a>
+
             @if (_jugadorActual is not null)
             {
                 <button type="button"
@@ -67,6 +71,10 @@
                         <use href="@($"{Assets["icons.svg"]}#play")" />
                     </svg>
                     <span>Jugar ahora</span>
+                </a>
+
+                <a href="/tenis" class="btn-secondary hero-secondary-btn">
+                    🎾 Jugar Tenis 2D
                 </a>
 
                 @if (_jugadorActual is null)

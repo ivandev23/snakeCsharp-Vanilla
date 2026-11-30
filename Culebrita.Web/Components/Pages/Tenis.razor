@@ -1,0 +1,417 @@
+@page "/tenis"
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@using System.Text.Json
+@using Culebrita.Web.Services
+@inject IJSRuntime JS
+@inject RankingService RankingService
+
+<PageTitle>Tenis Pixel Art — Arcade</PageTitle>
+
+<main class="tennis-page">
+    <header class="tennis-topbar">
+        <div class="brand">
+            <a href="/" class="icon-btn" title="Volver al inicio" aria-label="Volver al inicio">
+                <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <use href="@($"{Assets["icons.svg"]}#arrow-left")" />
+                </svg>
+            </a>
+            <div class="brand-icon" aria-hidden="true">🎾</div>
+            <span class="brand-title">Tenis Pixel Art</span>
+        </div>
+
+        <div class="tennis-topbar-actions">
+            <a href="/jugar" class="btn-secondary compact-btn">🐍 Ir a Culebrita</a>
+
+            <button type="button"
+                    class="icon-btn"
+                    @onclick="AlternarSonido"
+                    title="@(_silenciado ? "Activar sonido 8-bit" : "Silenciar sonido")"
+                    aria-label="@(_silenciado ? "Activar sonido" : "Silenciar sonido")">
+                <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <use href="@($"{Assets["icons.svg"]}#{(_silenciado ? "volume-off" : "volume-on")}")" />
+                </svg>
+            </button>
+
+            <button type="button"
+                    class="theme-toggle"
+                    @onclick="AlternarTema"
+                    title="Cambiar entre modo oscuro y claro">
+                <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <use href="@($"{Assets["icons.svg"]}#{(_esModoOscuro ? "sun" : "moon")}")" />
+                </svg>
+                <span>@(_esModoOscuro ? "Claro" : "Oscuro")</span>
+            </button>
+        </div>
+    </header>
+
+    <div class="tennis-shell">
+        <section class="tennis-court-col">
+            <div class="pixel-scoreboard-outside" aria-live="polite">
+                <div class="score-row header-row">
+                    <span>JUGADOR</span>
+                    <span>SETS</span>
+                    <span>JUEGOS</span>
+                    <span>PUNTOS</span>
+                </div>
+                <div class="score-row player-row user-row @(_hud.Server == 1 ? "serving" : "")">
+                    <span class="player-name">
+                        <span class="serve-dot" title="Al saque"></span>
+                        @if (!string.IsNullOrWhiteSpace(_jugadorActual?.FotoDataUrl))
+                        {
+                            <img class="score-avatar" src="@_jugadorActual.FotoDataUrl" alt="@_nombreJugador" />
+                        }
+                        <span>@_nombreMostrar</span>
+                    </span>
+                    <span class="mono-val">@_hud.P1Sets</span>
+                    <span class="mono-val">@_hud.P1Games</span>
+                    <span class="mono-val highlight">@_hud.P1Points</span>
+                </div>
+                <div class="score-row player-row enemy-row @(_hud.Server == 2 ? "serving" : "")">
+                    <span class="player-name">
+                        <span class="serve-dot" title="Al saque"></span>
+                        @_enemigoNombre
+                    </span>
+                    <span class="mono-val">@_hud.P2Sets</span>
+                    <span class="mono-val">@_hud.P2Games</span>
+                    <span class="mono-val highlight">@_hud.P2Points</span>
+                </div>
+            </div>
+            <div class="tennis-canvas-frame @(_modo == "cpu" ? "cursor-aim" : "")" @ref="_canvasRef">
+                <canvas class="tennis-canvas" @ref="_canvasRef"></canvas>
+
+                @if (_hud.Phase == "idle")
+                {
+                    <div class="tennis-overlay">
+                        <div class="overlay-card">
+                            <span class="overlay-badge">Arcade 16-Bit • Pixel Art</span>
+                            <h1 class="overlay-title">Torneo Pixel Tennis</h1>
+                            <p class="overlay-subtitle">
+                                Muévete con <strong>WASD / Flechas</strong>. Apunta en la cancha rival con el <strong>cursor</strong> y haz <strong>Clic Izq.</strong> (o <strong>Espacio</strong>) para lanzar y golpear, o <strong>Clic Der. / Shift</strong> para un Smash.
+                            </p>
+                            <button type="button" class="btn-primary" @onclick="EmpezarPartido">
+                                Empezar partido
+                            </button>
+                        </div>
+                    </div>
+                }
+                else if (_hud.Phase == "gameover")
+                {
+                    <div class="tennis-overlay">
+                        <div class="overlay-card">
+                            <span class="overlay-badge gold">★ Fin del Set ★</span>
+                            <h2 class="overlay-title">
+                                @(_hud.Winner == 1 ? $"¡Victoria para {_nombreMostrar}!" : (_modo == "pvp" ? "¡Victoria para P2!" : "¡Ganó la CPU!"))
+                            </h2>
+                            <p class="overlay-subtitle">
+                                Resultado final: @_hud.P1Games - @_hud.P2Games en juegos.
+                            </p>
+                            <button type="button" class="btn-primary" @onclick="EmpezarPartido">
+                                Revancha
+                            </button>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="serve-hint-bar">
+                @if (_hud.Phase == "serve_wait" && (_hud.Server == 1 || _modo == "pvp"))
+                {
+                    <span>🎾 <strong>Saque P@_hud.Server:</strong> @(_hud.Server == 1 && _modo == "cpu" ? "Apunta con el cursor y haz Clic o pulsa Espacio para lanzar." : $"Pulsa {(_hud.Server == 1 ? "Espacio / Z" : "Enter")} para lanzar la pelota.")</span>
+                }
+                else if (_hud.Phase == "serve_toss" && (_hud.Server == 1 || _modo == "pvp"))
+                {
+                    <span>⚡ ¡Ahora! @(_hud.Server == 1 && _modo == "cpu" ? "Haz Clic o pulsa Espacio / Shift para sacar hacia la mira." : $"Pulsa {(_hud.Server == 1 ? "Espacio / Z / Shift" : "Enter")} para golpear el saque.")</span>
+                }
+                else if (_hud.Phase == "rally")
+                {
+                    <span>Peloteo actual: <strong>@_hud.RallyHits</strong> golpes • @(_modo == "cpu" ? "Mueve el cursor sobre la cancha rival para elegir dónde cae tu tiro." : "Usa ↑/↓ para tiro profundo o dejada.")</span>
+                }
+                else
+                {
+                    <span>Estilo 2D Pixel Art • 320×220 nativo escalado sin desenfoque.</span>
+                }
+            </div>
+
+            <!-- Controles táctiles para móvil/tablet -->
+            <div class="touch-controls">
+                <div class="dpad-row">
+                    <button type="button" class="pad-btn"
+                            @onpointerdown="() => MoverToque(-1, 0)"
+                            @onpointerup="() => MoverToque(0, 0)"
+                            @onpointercancel="() => MoverToque(0, 0)"
+                            @onpointerleave="() => MoverToque(0, 0)">◀</button>
+                    <div class="dpad-vert">
+                        <button type="button" class="pad-btn"
+                                @onpointerdown="() => MoverToque(0, -1)"
+                                @onpointerup="() => MoverToque(0, 0)"
+                                @onpointercancel="() => MoverToque(0, 0)"
+                                @onpointerleave="() => MoverToque(0, 0)">▲</button>
+                        <button type="button" class="pad-btn"
+                                @onpointerdown="() => MoverToque(0, 1)"
+                                @onpointerup="() => MoverToque(0, 0)"
+                                @onpointercancel="() => MoverToque(0, 0)"
+                                @onpointerleave="() => MoverToque(0, 0)">▼</button>
+                    </div>
+                    <button type="button" class="pad-btn"
+                            @onpointerdown="() => MoverToque(1, 0)"
+                            @onpointerup="() => MoverToque(0, 0)"
+                            @onpointercancel="() => MoverToque(0, 0)"
+                            @onpointerleave="() => MoverToque(0, 0)">▶</button>
+                </div>
+
+                <div class="swing-btns">
+                    <button type="button" class="btn-primary touch-hit" @onclick="() => GolpeToque(false)">
+                        GOLPEAR
+                    </button>
+                    <button type="button" class="btn-secondary touch-hit" @onclick="() => GolpeToque(true)">
+                        SMASH ⚡
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <aside class="tennis-side-panel">
+            <div class="panel-section">
+                <span class="section-label">Modo de juego</span>
+                <div class="pill-grid two">
+                    <button type="button" class="pill-btn @(_modo == "cpu" ? "active" : "")" @onclick='() => CambiarModo("cpu")'>
+                        1P vs CPU
+                    </button>
+                    <button type="button" class="pill-btn @(_modo == "pvp" ? "active" : "")" @onclick='() => CambiarModo("pvp")'>
+                        2P Local
+                    </button>
+                </div>
+            </div>
+
+            @if (_modo == "cpu")
+            {
+                <div class="panel-section">
+                    <span class="section-label">Dificultad CPU</span>
+                    <div class="pill-grid three">
+                        <button type="button" class="pill-btn @(_dificultad == "easy" ? "active" : "")" @onclick='() => CambiarDificultad("easy")'>Fácil</button>
+                        <button type="button" class="pill-btn @(_dificultad == "normal" ? "active" : "")" @onclick='() => CambiarDificultad("normal")'>Normal</button>
+                        <button type="button" class="pill-btn @(_dificultad == "pro" ? "active" : "")" @onclick='() => CambiarDificultad("pro")'>Pro</button>
+                    </div>
+                </div>
+            }
+
+            <div class="panel-section">
+                <span class="section-label">Superficie de pista</span>
+                <div class="pill-grid three">
+                    <button type="button" class="pill-btn @(_cancha == "grass" ? "active" : "")" @onclick='() => CambiarCancha("grass")'>Césped</button>
+                    <button type="button" class="pill-btn @(_cancha == "clay" ? "active" : "")" @onclick='() => CambiarCancha("clay")'>Arcilla</button>
+                    <button type="button" class="pill-btn @(_cancha == "hard" ? "active" : "")" @onclick='() => CambiarCancha("hard")'>Dura</button>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <span class="section-label">Horario y ambiente</span>
+                <div class="pill-grid three">
+                    <button type="button" class="pill-btn @(_ambiente == "day" ? "active" : "")" @onclick='() => CambiarAmbiente("day")'>☀️ Día</button>
+                    <button type="button" class="pill-btn @(_ambiente == "sunset" ? "active" : "")" @onclick='() => CambiarAmbiente("sunset")'>🍂 Tarde Otoño</button>
+                    <button type="button" class="pill-btn @(_ambiente == "lluvia" ? "active" : "")" @onclick='() => CambiarAmbiente("lluvia")'>🌧️ Lluvia</button>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <span class="section-label">Duración del set</span>
+                <div class="pill-grid two">
+                    <button type="button" class="pill-btn @(_juegosMeta == 3 ? "active" : "")" @onclick="() => CambiarJuegos(3)">3 Juegos</button>
+                    <button type="button" class="pill-btn @(_juegosMeta == 6 ? "active" : "")" @onclick="() => CambiarJuegos(6)">6 Juegos</button>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <button type="button" class="btn-primary full-width" @onclick="EmpezarPartido">
+                    @(_hud.Phase == "idle" ? "Empezar partido" : "Reiniciar partido")
+                </button>
+            </div>
+
+            <div class="controls-card">
+                <span class="section-label">Controles</span>
+                <ul class="controls-list">
+                    <li><strong>P1 Mover:</strong> @(_modo == "cpu" ? "WASD o Flechas" : "W A S D")</li>
+                    @if (_modo == "cpu")
+                    {
+                        <li><strong>Apuntar tiro:</strong> Cursor sobre la cancha rival</li>
+                        <li><strong>Golpear / Sacar:</strong> Clic Izq., Espacio o Z</li>
+                        <li><strong>Smash potente:</strong> Clic Der., Shift o X</li>
+                    }
+                    else
+                    {
+                        <li><strong>P1 Golpear / Sacar:</strong> Espacio o Z (Shift/X = Smash)</li>
+                        <li><strong>P2 Mover:</strong> Flechas</li>
+                        <li><strong>P2 Golpear / Sacar:</strong> Enter (Shift Der = Smash)</li>
+                    }
+                </ul>
+            </div>
+        </aside>
+    </div>
+</main>
+
+@code {
+    private ElementReference _canvasRef;
+    private DotNetObjectReference<Tenis>? _selfRef;
+    private bool _esModoOscuro = true;
+    private bool _silenciado;
+    private bool _jsInicializado;
+
+    private string _modo = "cpu";
+    private string _dificultad = "normal";
+    private string _cancha = "grass";
+    private string _ambiente = "day";
+    private int _juegosMeta = 3;
+
+    private string? _playerId;
+    private string? _nombreJugador;
+    private string _nombreMostrar = "P1";
+    private string? _enemigoNombre;
+    private JugadorRanking? _jugadorActual;
+
+    private TennisHudState _hud = new();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        var savedTheme = await JS.InvokeAsync<string>("snakeGame.getStorage", "culebrita_theme", "dark");
+        _esModoOscuro = !string.Equals(savedTheme, "light", StringComparison.OrdinalIgnoreCase);
+
+        _selfRef = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("tennisGame.init", _canvasRef, _selfRef, CrearConfig());
+        _jsInicializado = true;
+
+        _playerId = await JS.InvokeAsync<string>("snakeGame.getOrCreatePlayerId");
+        await CargarPerfilAsync();
+
+        StateHasChanged();
+    }
+
+    private object CrearConfig() => new
+    {
+        mode = _modo,
+        difficulty = _dificultad,
+        court = _cancha,
+        timeOfDay = _ambiente,
+        gamesToWin = _juegosMeta,
+        jugador1Name = _nombreMostrar
+    };
+
+    private async Task CargarPerfilAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_playerId)) return;
+
+        _jugadorActual = await RankingService.ObtenerPorIdAsync(_playerId);
+        if (_jugadorActual is not null)
+        {
+            _nombreJugador = _jugadorActual.Nombre;
+            _nombreMostrar = _jugadorActual.Nombre;
+        }
+        _enemigoNombre = _modo == "pvp" ? "P2 (Local)" : "CPU";
+    }
+
+    private async Task EmpezarPartido()
+    {
+        await JS.InvokeVoidAsync("tennisGame.startMatch", CrearConfig());
+    }
+
+    private async Task CambiarModo(string modo)
+    {
+        _modo = modo;
+        _enemigoNombre = modo == "pvp" ? "P2 (Local)" : "CPU";
+        await JS.InvokeVoidAsync("tennisGame.updateConfig", CrearConfig());
+    }
+
+    private async Task CambiarDificultad(string diff)
+    {
+        _dificultad = diff;
+        await JS.InvokeVoidAsync("tennisGame.updateConfig", CrearConfig());
+    }
+
+    private async Task CambiarCancha(string cancha)
+    {
+        _cancha = cancha;
+        await JS.InvokeVoidAsync("tennisGame.updateConfig", CrearConfig());
+    }
+
+    private async Task CambiarAmbiente(string ambiente)
+    {
+        _ambiente = ambiente;
+        await JS.InvokeVoidAsync("tennisGame.updateConfig", CrearConfig());
+    }
+
+    private async Task CambiarJuegos(int juegos)
+    {
+        _juegosMeta = juegos;
+        await JS.InvokeVoidAsync("tennisGame.updateConfig", CrearConfig());
+    }
+
+    private async Task AlternarSonido()
+    {
+        _silenciado = !_silenciado;
+        await JS.InvokeVoidAsync("tennisGame.setMuted", _silenciado);
+    }
+
+    private async Task AlternarTema()
+    {
+        _esModoOscuro = !_esModoOscuro;
+        await JS.InvokeVoidAsync("snakeGame.setTheme", _esModoOscuro ? "dark" : "light");
+    }
+
+    private async Task MoverToque(int dx, int dy)
+    {
+        await JS.InvokeVoidAsync("tennisGame.setTouchMove", dx, dy);
+    }
+
+    private async Task GolpeToque(bool isSmash)
+    {
+        if (_hud.Phase == "idle")
+        {
+            await EmpezarPartido();
+            return;
+        }
+        await JS.InvokeVoidAsync("tennisGame.triggerTouchSwing", isSmash);
+    }
+
+    [JSInvokable]
+    public Task OnTennisStateChanged(TennisHudState hud)
+    {
+        _hud = hud;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_jsInicializado)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("tennisGame.dispose");
+            }
+            catch (JSDisconnectedException)
+            {
+                // El circuito ya se cerró
+            }
+            catch (InvalidOperationException)
+            {
+                // Ignorar si no hay circuito activo durante prerenderizado
+            }
+        }
+        _selfRef?.Dispose();
+    }
+
+    public sealed class TennisHudState
+    {
+        public string Phase { get; set; } = "idle";
+        public int Server { get; set; } = 1;
+        public string P1Points { get; set; } = "0";
+        public string P2Points { get; set; } = "0";
+        public int P1Games { get; set; }
+        public int P2Games { get; set; }
+        public int P1Sets { get; set; }
+        public int P2Sets { get; set; }
+        public int Winner { get; set; }
+        public int RallyHits { get; set; }
+    }
+}
