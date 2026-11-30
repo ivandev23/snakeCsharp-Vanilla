@@ -23,6 +23,14 @@
     let particles = [];
     let themeColors = {};
 
+    let camCols = 20;
+    let camFromCols = 20;
+    let camTargetCols = 20;
+    let camShift = 0;
+    let camFromShift = 0;
+    let camZoomStart = 0;
+    const CAM_ZOOM_MS = 950;
+
     let keyDownHandler = null;
     let touchStartHandler = null;
     let touchMoveHandler = null;
@@ -36,6 +44,7 @@
 
         themeColors = {
             boardBg: pick("--bg-board", "#0d1322"),
+            boardVeil: pick("--board-veil", "rgba(7, 11, 20, 0.48)"),
             gridLine: pick("--grid-line", "rgba(148, 163, 184, 0.08)"),
             snakeHead: pick("--snake-head", "#34d399"),
             snakeBody: pick("--snake-body", "#10b981"),
@@ -88,8 +97,8 @@
         const size = Math.max(200, Math.floor(Math.min(rect.width, rect.height)));
         const dpr = window.devicePixelRatio || 1;
 
-        canvas.style.width = `${size}px`;
-        canvas.style.height = `${size}px`;
+        canvas.style.width = "100%";
+        canvas.style.height = "100%";
         canvas.width = Math.floor(size * dpr);
         canvas.height = Math.floor(size * dpr);
 
@@ -97,7 +106,7 @@
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    function spawnParticles(gridX, gridY, cell) {
+    function spawnParticles(gridX, gridY, cell, targetParticles = particles) {
         const cx = (gridX + 0.5) * cell;
         const cy = (gridY + 0.5) * cell;
         const palette = ["#ef4444", "#f97316", "#facc15", "#4ade80", "#fca5a5"];
@@ -105,7 +114,7 @@
         for (let i = 0; i < 18; i++) {
             const angle = (Math.PI * 2 * i) / 18 + (Math.random() - 0.5) * 0.35;
             const speed = (1.3 + Math.random() * 2.4) * (cell / 24);
-            particles.push({
+            targetParticles.push({
                 x: cx,
                 y: cy,
                 vx: Math.cos(angle) * speed,
@@ -118,53 +127,56 @@
         }
     }
 
-    function drawRoundedRect(x, y, w, h, r) {
+    function drawRoundedRect(x, y, w, h, r, targetCtx = ctx) {
         const radius = Math.min(r, w / 2, h / 2);
-        ctx.beginPath();
-        if (ctx.roundRect) {
-            ctx.roundRect(x, y, w, h, radius);
+        targetCtx.beginPath();
+        if (targetCtx.roundRect) {
+            targetCtx.roundRect(x, y, w, h, radius);
         } else {
-            ctx.moveTo(x + radius, y);
-            ctx.lineTo(x + w - radius, y);
-            ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
-            ctx.lineTo(x + w, y + h - radius);
-            ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-            ctx.lineTo(x + radius, y + h);
-            ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
-            ctx.lineTo(x, y + radius);
-            ctx.quadraticCurveTo(x, y, x + radius, y);
-            ctx.closePath();
+            targetCtx.moveTo(x + radius, y);
+            targetCtx.lineTo(x + w - radius, y);
+            targetCtx.quadraticCurveTo(x + w, y, x + w, y + radius);
+            targetCtx.lineTo(x + w, y + h - radius);
+            targetCtx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+            targetCtx.lineTo(x + radius, y + h);
+            targetCtx.quadraticCurveTo(x, y + h, x, y + h - radius);
+            targetCtx.lineTo(x, y + radius);
+            targetCtx.quadraticCurveTo(x, y, x + radius, y);
+            targetCtx.closePath();
         }
-        ctx.fill();
+        targetCtx.fill();
     }
 
-    function drawGrid(boardSize, cols, rows) {
-        const cellW = boardSize / cols;
-        const cellH = boardSize / rows;
+    function drawGrid(boardWidth, cols, rows, targetCtx = ctx, boardHeight = boardWidth, offsetCells = 0, totalCols = cols, totalRows = rows) {
+        const cellW = boardWidth / cols;
+        const cellH = boardHeight / rows;
 
-        ctx.fillStyle = themeColors.boardBg;
-        ctx.fillRect(0, 0, boardSize, boardSize);
+        targetCtx.clearRect(0, 0, boardWidth, boardHeight);
+        targetCtx.fillStyle = themeColors.boardVeil;
+        targetCtx.fillRect(0, 0, boardWidth, boardHeight);
 
-        ctx.strokeStyle = themeColors.gridLine;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
+        targetCtx.strokeStyle = themeColors.gridLine;
+        targetCtx.lineWidth = 1;
+        targetCtx.beginPath();
 
-        for (let x = 1; x < cols; x++) {
-            const px = Math.floor(x * cellW) + 0.5;
-            ctx.moveTo(px, 0);
-            ctx.lineTo(px, boardSize);
+        for (let x = 1; x < totalCols; x++) {
+            const px = Math.floor((x - offsetCells) * cellW) + 0.5;
+            if (px <= 0 || px >= boardWidth) continue;
+            targetCtx.moveTo(px, 0);
+            targetCtx.lineTo(px, boardHeight);
         }
 
-        for (let y = 1; y < rows; y++) {
-            const py = Math.floor(y * cellH) + 0.5;
-            ctx.moveTo(0, py);
-            ctx.lineTo(boardSize, py);
+        for (let y = 1; y < totalRows; y++) {
+            const py = Math.floor((y - offsetCells) * cellH) + 0.5;
+            if (py <= 0 || py >= boardHeight) continue;
+            targetCtx.moveTo(0, py);
+            targetCtx.lineTo(boardWidth, py);
         }
 
-        ctx.stroke();
+        targetCtx.stroke();
     }
 
-    function drawApple(food, cell, now) {
+    function drawApple(food, cell, now, targetCtx = ctx) {
         if (!food) return;
 
         const breathe = 1 + Math.sin(now * 0.0045) * 0.075;
@@ -174,10 +186,10 @@
         const originY = (food.y + 0.5) * cell - spriteSize / 2;
 
         // Sombra suave debajo de la manzana
-        ctx.save();
-        ctx.fillStyle = themeColors.appleShadow;
-        ctx.beginPath();
-        ctx.ellipse(
+        targetCtx.save();
+        targetCtx.fillStyle = themeColors.appleShadow;
+        targetCtx.beginPath();
+        targetCtx.ellipse(
             (food.x + 0.5) * cell,
             (food.y + 0.86) * cell,
             cell * 0.28 * breathe,
@@ -186,7 +198,7 @@
             0,
             Math.PI * 2
         );
-        ctx.fill();
+        targetCtx.fill();
 
         const palette = {
             R: "#ef4444",
@@ -201,8 +213,8 @@
             for (let col = 0; col < line.length; col++) {
                 const ch = line[col];
                 if (ch === ".") continue;
-                ctx.fillStyle = palette[ch];
-                ctx.fillRect(
+                targetCtx.fillStyle = palette[ch];
+                targetCtx.fillRect(
                     originX + col * pixel,
                     originY + row * pixel,
                     Math.ceil(pixel),
@@ -210,10 +222,10 @@
                 );
             }
         }
-        ctx.restore();
+        targetCtx.restore();
     }
 
-    function drawSnake(snapshot, cell, t) {
+    function drawSnake(snapshot, cell, t, targetCtx = ctx) {
         const curr = snapshot.snake;
         const prev = snapshot.prevSnake;
         if (!curr || curr.length === 0) return;
@@ -273,8 +285,8 @@
             const width = Math.abs(ax - bx) + segSize;
             const height = Math.abs(ay - by) + segSize;
 
-            ctx.fillStyle = snakeColorAt(ratio);
-            drawRoundedRect(minX, minY, width, height, radius);
+            targetCtx.fillStyle = snakeColorAt(ratio);
+            drawRoundedRect(minX, minY, width, height, radius, targetCtx);
         }
 
         // Cabeza ligeramente más brillante con brillo sutil y ojitos
@@ -284,17 +296,17 @@
         const headSize = segSize * 1.04;
         const halfHead = headSize / 2;
 
-        ctx.save();
-        ctx.shadowColor = themeColors.snakeGlow;
-        ctx.shadowBlur = cell * 0.45;
-        ctx.fillStyle = themeColors.snakeHead;
-        drawRoundedRect(hx - halfHead, hy - halfHead, headSize, headSize, radius * 1.15);
-        ctx.restore();
+        targetCtx.save();
+        targetCtx.shadowColor = themeColors.snakeGlow;
+        targetCtx.shadowBlur = cell * 0.45;
+        targetCtx.fillStyle = themeColors.snakeHead;
+        drawRoundedRect(hx - halfHead, hy - halfHead, headSize, headSize, radius * 1.15, targetCtx);
+        targetCtx.restore();
 
-        drawEyes(hx, hy, headSize, snapshot.dir || { dx: 1, dy: 0 });
+        drawEyes(hx, hy, headSize, snapshot.dir || { dx: 1, dy: 0 }, targetCtx);
     }
 
-    function drawEyes(hx, hy, headSize, dir) {
+    function drawEyes(hx, hy, headSize, dir, targetCtx = ctx) {
         const dx = dir.dx || 0;
         const dy = dir.dy || 0;
 
@@ -313,22 +325,22 @@
         const rightEyeX = hx + dx * forward - perpX * side;
         const rightEyeY = hy + dy * forward - perpY * side;
 
-        ctx.fillStyle = themeColors.eyeSclera;
-        ctx.beginPath();
-        ctx.arc(leftEyeX, leftEyeY, eyeRadius, 0, Math.PI * 2);
-        ctx.arc(rightEyeX, rightEyeY, eyeRadius, 0, Math.PI * 2);
-        ctx.fill();
+        targetCtx.fillStyle = themeColors.eyeSclera;
+        targetCtx.beginPath();
+        targetCtx.arc(leftEyeX, leftEyeY, eyeRadius, 0, Math.PI * 2);
+        targetCtx.arc(rightEyeX, rightEyeY, eyeRadius, 0, Math.PI * 2);
+        targetCtx.fill();
 
-        ctx.fillStyle = themeColors.eyePupil;
-        ctx.beginPath();
-        ctx.arc(leftEyeX + dx * pupilShift, leftEyeY + dy * pupilShift, pupilRadius, 0, Math.PI * 2);
-        ctx.arc(rightEyeX + dx * pupilShift, rightEyeY + dy * pupilShift, pupilRadius, 0, Math.PI * 2);
-        ctx.fill();
+        targetCtx.fillStyle = themeColors.eyePupil;
+        targetCtx.beginPath();
+        targetCtx.arc(leftEyeX + dx * pupilShift, leftEyeY + dy * pupilShift, pupilRadius, 0, Math.PI * 2);
+        targetCtx.arc(rightEyeX + dx * pupilShift, rightEyeY + dy * pupilShift, pupilRadius, 0, Math.PI * 2);
+        targetCtx.fill();
     }
 
-    function updateAndDrawParticles() {
-        for (let i = particles.length - 1; i >= 0; i--) {
-            const p = particles[i];
+    function updateAndDrawParticles(targetCtx = ctx, targetParticles = particles) {
+        for (let i = targetParticles.length - 1; i >= 0; i--) {
+            const p = targetParticles[i];
             p.x += p.vx;
             p.y += p.vy;
             p.vx *= 0.94;
@@ -336,15 +348,15 @@
             p.alpha -= p.decay;
 
             if (p.alpha <= 0) {
-                particles.splice(i, 1);
+                targetParticles.splice(i, 1);
                 continue;
             }
 
-            ctx.save();
-            ctx.globalAlpha = p.alpha;
-            ctx.fillStyle = p.color;
-            drawRoundedRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size, 1.5);
-            ctx.restore();
+            targetCtx.save();
+            targetCtx.globalAlpha = p.alpha;
+            targetCtx.fillStyle = p.color;
+            drawRoundedRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size, 1.5, targetCtx);
+            targetCtx.restore();
         }
     }
 
@@ -354,7 +366,25 @@
             const boardSize = canvas.width / dpr;
             const cols = currentSnapshot.cols || 20;
             const rows = currentSnapshot.rows || 20;
-            const cell = boardSize / cols;
+
+            let visCols = cols;
+            let visShift = 0;
+            if (camTargetCols > 0) {
+                const elapsed = now - camZoomStart;
+                if (elapsed < CAM_ZOOM_MS && camFromCols !== camTargetCols) {
+                    const raw = Math.min(1, Math.max(0, elapsed / CAM_ZOOM_MS));
+                    const ease = 1 - Math.pow(1 - raw, 3);
+                    camCols = camFromCols + (camTargetCols - camFromCols) * ease;
+                    camShift = camFromShift * (1 - ease);
+                } else {
+                    camCols = camTargetCols;
+                    camShift = 0;
+                }
+                visCols = camCols;
+                visShift = camShift;
+            }
+
+            const cell = boardSize / visCols;
 
             let t = 1;
             if (currentSnapshot.state === "Jugando") {
@@ -362,11 +392,17 @@
                 t = Math.min(1, Math.max(0, (now - tickStartTime) / duration));
             }
 
-            drawGrid(boardSize, cols, rows);
+            drawGrid(boardSize, visCols, visCols, ctx, boardSize, visShift, cols, rows);
+
+            ctx.save();
+            if (visShift !== 0) {
+                ctx.translate(-visShift * cell, -visShift * cell);
+            }
             if (currentSnapshot.state !== "Victoria") {
                 drawApple(currentSnapshot.food, cell, now);
             }
             drawSnake(currentSnapshot, cell, t);
+            ctx.restore();
             updateAndDrawParticles();
         }
 
@@ -375,6 +411,11 @@
 
     function bindInputListeners() {
         keyDownHandler = (e) => {
+            if (e.key === "Escape") {
+                dotNetRef?.invokeMethodAsync("OnEscapePressed");
+                return;
+            }
+
             const tag = e.target?.tagName;
             if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
 
@@ -469,6 +510,12 @@
             boardWrapper = wrapperElement;
             dotNetRef = netRef;
             particles = [];
+            camCols = 20;
+            camFromCols = 20;
+            camTargetCols = 20;
+            camShift = 0;
+            camFromShift = 0;
+            camZoomStart = 0;
 
             readThemeColors();
             resizeCanvas();
@@ -482,19 +529,37 @@
 
         updateState(snapshot) {
             const wasPlaying = currentSnapshot?.state === "Jugando";
+            const now = performance.now();
             currentSnapshot = snapshot;
 
+            const nextCols = snapshot.cols || 20;
+            if (nextCols !== camTargetCols) {
+                if (nextCols > camTargetCols) {
+                    const deltaShift = (nextCols - camTargetCols) / 2;
+                    camFromCols = camCols;
+                    camTargetCols = nextCols;
+                    camFromShift = camShift + deltaShift;
+                    camZoomStart = now;
+                } else {
+                    camCols = nextCols;
+                    camFromCols = nextCols;
+                    camTargetCols = nextCols;
+                    camShift = 0;
+                    camFromShift = 0;
+                }
+            }
+
             if (snapshot.state === "Jugando") {
-                tickStartTime = performance.now();
+                tickStartTime = now;
             } else if (!wasPlaying) {
-                tickStartTime = performance.now();
+                tickStartTime = now;
             }
 
             if (snapshot.ateFood && snapshot.eatenPos && canvas) {
                 const dpr = window.devicePixelRatio || 1;
                 const boardSize = canvas.width / dpr;
-                const cell = boardSize / (snapshot.cols || 20);
-                spawnParticles(snapshot.eatenPos.x, snapshot.eatenPos.y, cell);
+                const cell = boardSize / (camCols || nextCols);
+                spawnParticles(snapshot.eatenPos.x - camShift, snapshot.eatenPos.y - camShift, cell);
             }
         },
 
@@ -521,6 +586,68 @@
             }
         },
 
+        getOrCreatePlayerId() {
+            const key = "culebrita_player_id";
+            try {
+                let id = localStorage.getItem(key);
+                if (!id) {
+                    id = (typeof crypto !== "undefined" && crypto.randomUUID)
+                        ? crypto.randomUUID()
+                        : `p_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+                    localStorage.setItem(key, id);
+                }
+                return id;
+            } catch {
+                return `tmp_${Date.now()}`;
+            }
+        },
+
+        scrollIntoView(element) {
+            if (!element || typeof element.scrollIntoView !== "function") return;
+            requestAnimationFrame(() => {
+                element.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            });
+        },
+
+        resizeAvatarFromInput(inputElement) {
+            return new Promise((resolve) => {
+                const file = inputElement?.files?.[0];
+                if (!file || !file.type.startsWith("image/")) {
+                    resolve(null);
+                    return;
+                }
+
+                const reader = new FileReader();
+                reader.onerror = () => resolve(null);
+                reader.onload = () => {
+                    const img = new Image();
+                    img.onerror = () => resolve(null);
+                    img.onload = () => {
+                        const size = 128;
+                        const offscreen = document.createElement("canvas");
+                        offscreen.width = size;
+                        offscreen.height = size;
+                        const octx = offscreen.getContext("2d");
+
+                        // Recorte cuadrado centrado (cover)
+                        const minSide = Math.min(img.width, img.height);
+                        const sx = (img.width - minSide) / 2;
+                        const sy = (img.height - minSide) / 2;
+
+                        octx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+
+                        let dataUrl = offscreen.toDataURL("image/webp", 0.82);
+                        if (!dataUrl.startsWith("data:image/webp")) {
+                            dataUrl = offscreen.toDataURL("image/jpeg", 0.82);
+                        }
+                        resolve(dataUrl);
+                    };
+                    img.src = reader.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        },
+
         dispose() {
             if (rafId !== null) {
                 cancelAnimationFrame(rafId);
@@ -543,6 +670,172 @@
             touchMoveHandler = null;
             touchEndHandler = null;
             dotNetRef = null;
+        }
+    };
+
+    // Animación autónoma de la culebrita para el Hero de la página principal
+    let heroCanvas = null;
+    let heroCtx = null;
+    let heroWrapper = null;
+    let heroResizeObs = null;
+    let heroRafId = null;
+    let heroParticles = [];
+
+    const HERO_COLS = 16;
+    const HERO_ROWS = 10;
+    const HERO_TICK_MS = 135;
+
+    let heroSnake = [];
+    let heroPrevSnake = [];
+    let heroDir = { dx: 1, dy: 0 };
+    let heroFood = { x: 11, y: 5 };
+    let heroLastTick = performance.now();
+
+    function heroReset() {
+        heroSnake = [
+            { x: 5, y: 5 },
+            { x: 4, y: 5 },
+            { x: 3, y: 5 },
+            { x: 2, y: 5 }
+        ];
+        heroPrevSnake = heroSnake.map(p => ({ ...p }));
+        heroDir = { dx: 1, dy: 0 };
+        heroSpawnFood();
+    }
+
+    function heroContains(pt, list) {
+        return list.some(s => s.x === pt.x && s.y === pt.y);
+    }
+
+    function heroSpawnFood() {
+        for (let i = 0; i < 60; i++) {
+            const cand = {
+                x: Math.floor(Math.random() * HERO_COLS),
+                y: Math.floor(Math.random() * HERO_ROWS)
+            };
+            if (!heroContains(cand, heroSnake)) {
+                heroFood = cand;
+                return;
+            }
+        }
+        heroFood = { x: 12, y: 2 };
+    }
+
+    function heroChooseDirection() {
+        const head = heroSnake[0];
+        const candidates = [
+            { dx: 1, dy: 0 },
+            { dx: -1, dy: 0 },
+            { dx: 0, dy: 1 },
+            { dx: 0, dy: -1 }
+        ].filter(d => !(d.dx === -heroDir.dx && d.dy === -heroDir.dy));
+
+        const valid = candidates.filter(d => {
+            const nx = head.x + d.dx;
+            const ny = head.y + d.dy;
+            if (nx < 0 || nx >= HERO_COLS || ny < 0 || ny >= HERO_ROWS) return false;
+            return !heroContains({ x: nx, y: ny }, heroSnake.slice(0, -1));
+        });
+
+        if (valid.length === 0) return null;
+
+        valid.sort((a, b) => {
+            const da = Math.abs((head.x + a.dx) - heroFood.x) + Math.abs((head.y + a.dy) - heroFood.y);
+            const db = Math.abs((head.x + b.dx) - heroFood.x) + Math.abs((head.y + b.dy) - heroFood.y);
+            return da - db;
+        });
+
+        return valid[0];
+    }
+
+    function heroResize() {
+        if (!heroCanvas || !heroWrapper) return;
+        const rect = heroWrapper.getBoundingClientRect();
+        const w = Math.max(240, Math.floor(rect.width));
+        const h = Math.max(150, Math.floor(w * (HERO_ROWS / HERO_COLS)));
+        const dpr = window.devicePixelRatio || 1;
+
+        heroCanvas.style.width = "100%";
+        heroCanvas.style.height = "100%";
+        heroCanvas.width = Math.floor(w * dpr);
+        heroCanvas.height = Math.floor(h * dpr);
+
+        heroCtx = heroCanvas.getContext("2d");
+        heroCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function heroFrame(now) {
+        if (heroCtx && heroCanvas) {
+            if (now - heroLastTick >= HERO_TICK_MS) {
+                heroLastTick = now;
+                const nextDir = heroChooseDirection();
+                if (!nextDir || heroSnake.length >= 16) {
+                    heroReset();
+                } else {
+                    heroDir = nextDir;
+                    heroPrevSnake = heroSnake.map(p => ({ ...p }));
+                    const nextHead = {
+                        x: heroSnake[0].x + heroDir.dx,
+                        y: heroSnake[0].y + heroDir.dy
+                    };
+                    heroSnake.unshift(nextHead);
+
+                    if (nextHead.x === heroFood.x && nextHead.y === heroFood.y) {
+                        const dpr = window.devicePixelRatio || 1;
+                        const cell = (heroCanvas.width / dpr) / HERO_COLS;
+                        spawnParticles(heroFood.x, heroFood.y, cell, heroParticles);
+                        heroSpawnFood();
+                    } else {
+                        heroSnake.pop();
+                    }
+                }
+            }
+
+            const dpr = window.devicePixelRatio || 1;
+            const w = heroCanvas.width / dpr;
+            const h = heroCanvas.height / dpr;
+            const cell = w / HERO_COLS;
+            const t = Math.min(1, Math.max(0, (now - heroLastTick) / HERO_TICK_MS));
+
+            drawGrid(w, HERO_COLS, HERO_ROWS, heroCtx, h);
+            drawApple(heroFood, cell, now, heroCtx);
+            drawSnake({ snake: heroSnake, prevSnake: heroPrevSnake, dir: heroDir }, cell, t, heroCtx);
+            updateAndDrawParticles(heroCtx, heroParticles);
+        }
+
+        heroRafId = requestAnimationFrame(heroFrame);
+    }
+
+    window.snakeHero = {
+        init(canvasElement, wrapperElement) {
+            this.dispose();
+            heroCanvas = canvasElement;
+            heroWrapper = wrapperElement;
+            heroParticles = [];
+
+            readThemeColors();
+            heroReset();
+            heroResize();
+
+            heroResizeObs = new ResizeObserver(() => heroResize());
+            if (heroWrapper) heroResizeObs.observe(heroWrapper);
+
+            heroLastTick = performance.now();
+            heroRafId = requestAnimationFrame(heroFrame);
+        },
+
+        dispose() {
+            if (heroRafId !== null) {
+                cancelAnimationFrame(heroRafId);
+                heroRafId = null;
+            }
+            if (heroResizeObs) {
+                heroResizeObs.disconnect();
+                heroResizeObs = null;
+            }
+            heroCanvas = null;
+            heroCtx = null;
+            heroWrapper = null;
         }
     };
 })();

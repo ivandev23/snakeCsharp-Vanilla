@@ -62,6 +62,9 @@ class Program
             if (juego.Estado is EstadoJuego.GameOver or EstadoJuego.Victoria)
                 break;
 
+            if (juego.EnGraciaDePared)
+                continue;
+
             Pintar(cabezaAnterior.X + 1, cabezaAnterior.Y + 1, ConsoleColor.Green);
             Pintar(juego.Culebra.Cabeza.X + 1, juego.Culebra.Cabeza.Y + 1, ConsoleColor.Yellow);
 

@@ -1,4 +1,7 @@
 using Culebrita.Web.Components;
+using Culebrita.Web.Services;
+
+CargarArchivoEnv();
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -11,6 +14,11 @@ if (!string.IsNullOrWhiteSpace(port) && string.IsNullOrWhiteSpace(Environment.Ge
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+builder.Services.AddSignalR(options =>
+{
+    options.MaximumReceiveMessageSize = 256 * 1024;
+});
+builder.Services.AddSingleton<RankingService>();
 
 var app = builder.Build();
 
@@ -41,3 +49,34 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.Run();
+
+static void CargarArchivoEnv()
+{
+    var directorio = new DirectoryInfo(Directory.GetCurrentDirectory());
+    while (directorio is not null)
+    {
+        var rutaEnv = Path.Combine(directorio.FullName, ".env");
+        if (File.Exists(rutaEnv))
+        {
+            foreach (var linea in File.ReadAllLines(rutaEnv))
+            {
+                var limpia = linea.Trim();
+                if (limpia.Length == 0 || limpia.StartsWith('#'))
+                    continue;
+
+                var idx = limpia.IndexOf('=');
+                if (idx <= 0)
+                    continue;
+
+                var clave = limpia[..idx].Trim();
+                var valor = limpia[(idx + 1)..].Trim().Trim('"');
+
+                if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(clave)))
+                    Environment.SetEnvironmentVariable(clave, valor);
+            }
+            break;
+        }
+
+        directorio = directorio.Parent;
+    }
+}
