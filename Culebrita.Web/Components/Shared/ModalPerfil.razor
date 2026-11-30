@@ -1,0 +1,165 @@
+@using System.Text.Json
+@using Culebrita.Web.Services
+@inject IJSRuntime JS
+@inject RankingService RankingService
+
+@if (Visible)
+{
+    <div class="modal-backdrop @(Closing ? "closing" : "")" @onclick="OnCerrarClick">
+        <div class="modal-card" @onclick:stopPropagation="true">
+            <header class="modal-header">
+                <div class="modal-title-wrap">
+                    <svg class="ranking-trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                        <use href="@($"{Assets["icons.svg"]}#user")" />
+                    </svg>
+                    <h2 class="modal-title">Tu perfil</h2>
+                </div>
+
+                <button type="button" class="modal-close" @onclick="OnCerrarClick" aria-label="Cerrar perfil">
+                    <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                        <use href="@($"{Assets["icons.svg"]}#close")" />
+                    </svg>
+                </button>
+            </header>
+
+            <div class="modal-body">
+                <div class="avatar-picker">
+                    @if (!string.IsNullOrWhiteSpace(_fotoPreviewDataUrl))
+                    {
+                        <img class="avatar-circle lg" src="@_fotoPreviewDataUrl" alt="Vista previa" />
+                    }
+                    else
+                    {
+                        <div class="avatar-circle lg">@ObtenerInicial(_nombrePerfil)</div>
+                    }
+
+                    <label class="upload-label">
+                        <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <use href="@($"{Assets["icons.svg"]}#upload")" />
+                        </svg>
+                        <span>@(_fotoPreviewDataUrl is null ? "Subir foto de perfil" : "Cambiar foto")</span>
+                        <input class="sr-only-input"
+                               type="file"
+                               accept="image/*"
+                               @ref="_avatarInputRef"
+                               @onchange="AlSeleccionarFotoAsync" />
+                    </label>
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="player-name-input">Nombre</label>
+                    <input id="player-name-input"
+                           class="text-input"
+                           type="text"
+                           maxlength="24"
+                           placeholder="Ej. Iván"
+                           @bind="_nombrePerfil"
+                           @bind:event="oninput" />
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(_errorPerfil))
+                {
+                    <p class="form-error">@_errorPerfil</p>
+                }
+
+                <button type="button"
+                        class="btn-primary"
+                        disabled="@_guardandoPerfil"
+                        @onclick="GuardarPerfilAsync">
+                    @(_guardandoPerfil ? "Entrando..." : "Entrar al ranking")
+                </button>
+
+                <p class="form-note">Solo se permite un jugador por navegador.</p>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private const string ProfileStorageKey = "culebrita_player_profile";
+
+    [Parameter] public bool Visible { get; set; }
+    [Parameter] public bool Closing { get; set; }
+    [Parameter] public string? PlayerId { get; set; }
+    [Parameter] public int RecordActual { get; set; }
+    [Parameter] public string DificultadActual { get; set; } = "Normal";
+    [Parameter] public JugadorRanking? JugadorActual { get; set; }
+    [Parameter] public EventCallback<JugadorRanking> OnPerfilGuardado { get; set; }
+    [Parameter] public EventCallback OnCerrarClick { get; set; }
+
+    private ElementReference _avatarInputRef;
+    private string _nombrePerfil = string.Empty;
+    private string? _fotoPreviewDataUrl;
+    private string? _errorPerfil;
+    private bool _guardandoPerfil;
+
+    private sealed record PerfilLocalCache(string Id, string Nombre, string? FotoDataUrl);
+
+    protected override void OnParametersSet()
+    {
+        if (!Visible)
+            _errorPerfil = null;
+    }
+
+    private async Task AlSeleccionarFotoAsync()
+    {
+        _errorPerfil = null;
+        var dataUrl = await JS.InvokeAsync<string?>("snakeGame.resizeAvatarFromInput", _avatarInputRef);
+        if (dataUrl is null)
+        {
+            _errorPerfil = "No se pudo leer esa imagen. Prueba con PNG, JPG o WEBP.";
+            return;
+        }
+
+        _fotoPreviewDataUrl = dataUrl;
+    }
+
+    private async Task GuardarPerfilAsync()
+    {
+        if (JugadorActual is not null)
+        {
+            _errorPerfil = "Este navegador ya tiene un perfil registrado.";
+            return;
+        }
+
+        var id = !string.IsNullOrWhiteSpace(PlayerId)
+            ? PlayerId
+            : await JS.InvokeAsync<string>("snakeGame.getOrCreatePlayerId");
+
+        _guardandoPerfil = true;
+        _errorPerfil = null;
+
+        try
+        {
+            var resultado = await RankingService.RegistrarJugadorAsync(
+                id,
+                _nombrePerfil,
+                _fotoPreviewDataUrl,
+                RecordActual,
+                DificultadActual);
+
+            if (!resultado.Exito || resultado.Jugador is null)
+            {
+                _errorPerfil = resultado.Error ?? "No se pudo guardar el perfil.";
+                return;
+            }
+
+            var cache = new PerfilLocalCache(resultado.Jugador.Id, resultado.Jugador.Nombre, resultado.Jugador.FotoDataUrl);
+            await JS.InvokeVoidAsync("snakeGame.setStorage", ProfileStorageKey, JsonSerializer.Serialize(cache));
+
+            await OnPerfilGuardado.InvokeAsync(resultado.Jugador);
+        }
+        finally
+        {
+            _guardandoPerfil = false;
+        }
+    }
+
+    private static string ObtenerInicial(string? nombre)
+    {
+        if (string.IsNullOrWhiteSpace(nombre))
+            return "?";
+
+        return nombre.Trim()[0].ToString().ToUpperInvariant();
+    }
+}

@@ -21,9 +21,9 @@ public sealed record Dificultad(
     public static Dificultad Facil { get; } = new(
         NivelDificultad.Facil,
         "Fácil",
-        VelocidadInicialMs: 155,
-        VelocidadMinimaMs: 85,
-        AceleracionPorComidaMs: 2);
+        VelocidadInicialMs: 195,
+        VelocidadMinimaMs: 120,
+        AceleracionPorComidaMs: 1);
 
     public static Dificultad Normal { get; } = new(
         NivelDificultad.Normal,

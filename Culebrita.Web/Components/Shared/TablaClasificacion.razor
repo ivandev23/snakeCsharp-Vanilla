@@ -1,0 +1,144 @@
+@using Culebrita.Web.Services
+
+<section class="ranking-panel @(IsModalGlass ? "modal-card ranking-modal" : "ranking-inline-card")"
+         @onclick:stopPropagation="IsModalGlass"
+         aria-label="Clasificación General">
+    <div class="board-accent-stripe"></div>
+
+    <header class="ranking-modal-header">
+        <div class="ranking-title-group">
+            <svg class="ranking-trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                <use href="@($"{Assets["icons.svg"]}#trophy")" />
+            </svg>
+            <h2 class="ranking-title">Clasificación General</h2>
+            <span class="live-pill">
+                <span class="live-dot" aria-hidden="true"></span>
+                <span>EN VIVO • @Ranking.Count</span>
+            </span>
+        </div>
+
+        <div class="ranking-header-actions">
+            @if (JugadorActual is null)
+            {
+                <button type="button" class="btn-primary" @onclick="OnUnirseClick">
+                    Unirme al ranking
+                </button>
+            }
+            @if (ShowCloseButton)
+            {
+                <button type="button" class="modal-close" @onclick="OnCerrarClick" aria-label="Cerrar ranking">
+                    <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                        <use href="@($"{Assets["icons.svg"]}#close")" />
+                    </svg>
+                </button>
+            }
+        </div>
+    </header>
+
+    @if (JugadorActual is null)
+    {
+        <div class="ranking-join-bar">
+            <span class="ranking-join-text">
+                Registra tu nombre y foto de perfil para aparecer en la clasificación.
+            </span>
+        </div>
+    }
+
+    <div class="ranking-scroll">
+        @if (Ranking.Count == 0)
+        {
+            <div class="ranking-empty-state">
+                <svg class="ranking-empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <use href="@($"{Assets["icons.svg"]}#trophy")" />
+                </svg>
+                <strong>Todavía no hay jugadores</strong>
+                <span>Cuando alguien registre su perfil aparecerá en la tabla.</span>
+            </div>
+        }
+        else
+        {
+            var puntajeLider = Ranking[0].MejorPuntaje;
+
+            <div class="ranking-table-head">
+                <span>POS</span>
+                <span>JUGADOR</span>
+                <span class="col-diff">MODO</span>
+                <span class="ranking-col-right">DIF</span>
+                <span class="ranking-col-right">PTS</span>
+            </div>
+
+            <div class="ranking-rows">
+                @for (int i = 0; i < Ranking.Count; i++)
+                {
+                    var jugador = Ranking[i];
+                    var posicion = i + 1;
+                    var esMio = jugador.Id == PlayerId;
+                    var difConLider = puntajeLider - jugador.MejorPuntaje;
+                    var barClass = posicion switch
+                    {
+                        1 => "pos-1",
+                        2 => "pos-2",
+                        3 => "pos-3",
+                        _ => esMio ? "is-me-bar" : ""
+                    };
+
+                    <div class="ranking-row-item @(esMio ? "is-me" : "")">
+                        <div class="pos-cell">
+                            <span class="rank-bar @barClass" aria-hidden="true"></span>
+                            <span class="pos-num">@posicion</span>
+                        </div>
+
+                        <div class="driver-cell">
+                            @if (!string.IsNullOrWhiteSpace(jugador.FotoDataUrl))
+                            {
+                                <img class="avatar-circle sm" src="@jugador.FotoDataUrl" alt="@jugador.Nombre" />
+                            }
+                            else
+                            {
+                                <div class="avatar-circle sm">@ObtenerInicial(jugador.Nombre)</div>
+                            }
+                            <div class="driver-name-wrap">
+                                <span class="driver-name">@jugador.Nombre</span>
+                                @if (esMio)
+                                {
+                                    <span class="me-tag">Tú</span>
+                                }
+                            </div>
+                        </div>
+
+                        <span class="diff-pill">@jugador.DificultadMejorPuntaje</span>
+
+                        @if (posicion == 1)
+                        {
+                            <span class="gap-cell leader">LÍDER</span>
+                        }
+                        else
+                        {
+                            <span class="gap-cell">-@difConLider PTS</span>
+                        }
+
+                        <span class="pts-cell">@jugador.MejorPuntaje</span>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<JugadorRanking> Ranking { get; set; } = [];
+    [Parameter] public string? PlayerId { get; set; }
+    [Parameter] public JugadorRanking? JugadorActual { get; set; }
+    [Parameter] public bool ShowCloseButton { get; set; }
+    [Parameter] public bool IsModalGlass { get; set; }
+    [Parameter] public EventCallback OnUnirseClick { get; set; }
+    [Parameter] public EventCallback OnCerrarClick { get; set; }
+
+    private static string ObtenerInicial(string? nombre)
+    {
+        if (string.IsNullOrWhiteSpace(nombre))
+            return "?";
+
+        return nombre.Trim()[0].ToString().ToUpperInvariant();
+    }
+}

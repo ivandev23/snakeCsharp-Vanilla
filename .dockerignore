@@ -5,5 +5,7 @@
 .vscode/
 *.user
 *.suo
+.env
+.env.*
 Dockerfile
 .dockerignore

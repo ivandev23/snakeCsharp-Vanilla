@@ -21,4 +21,5 @@ ENV ASPNETCORE_ENVIRONMENT=Production \
 EXPOSE 8080
 
 COPY --from=build /app/publish .
+RUN mkdir -p /app/data && chmod 777 /app/data
 ENTRYPOINT ["dotnet", "Culebrita.Web.dll"]

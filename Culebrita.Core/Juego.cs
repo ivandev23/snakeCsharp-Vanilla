@@ -26,6 +26,7 @@ public sealed class Juego
     public int VelocidadActualMs { get; private set; }
     public bool AcabaDeComer { get; private set; }
     public Punto? PosicionComidaAnterior { get; private set; }
+    public bool EnGraciaDePared { get; private set; }
 
     public Juego(
         int ancho = 20,
@@ -69,6 +70,7 @@ public sealed class Juego
         VelocidadActualMs = Dificultad.VelocidadInicialMs;
         AcabaDeComer = false;
         PosicionComidaAnterior = null;
+        EnGraciaDePared = false;
         Estado = EstadoJuego.Inicio;
     }
 
@@ -135,9 +137,19 @@ public sealed class Juego
 
         if (chocaPared)
         {
+            // Colchón de 1 tick en el borde para permitir giros de último instante sin chocar al instante
+            if (!EnGraciaDePared)
+            {
+                EnGraciaDePared = true;
+                Culebra.FijarSnapshotActual();
+                return;
+            }
+
             Estado = EstadoJuego.GameOver;
             return;
         }
+
+        EnGraciaDePared = false;
 
         bool come = siguienteCabeza == Comida.Posicion;
 
@@ -156,9 +168,27 @@ public sealed class Juego
             AcabaDeComer = true;
             PosicionComidaAnterior = Comida.Posicion;
 
-            VelocidadActualMs = Math.Max(
-                Dificultad.VelocidadMinimaMs,
-                VelocidadActualMs - Dificultad.AceleracionPorComidaMs);
+            if (Puntos == 45)
+            {
+                // Al llegar a 45 puntos (invierno) baja un poco la velocidad para dar un respiro
+                VelocidadActualMs = Math.Min(
+                    Dificultad.VelocidadInicialMs,
+                    VelocidadActualMs + 28);
+            }
+            else if (Puntos >= 70)
+            {
+                // En otoño (70+ puntos) la aceleración sube de forma progresiva con cada manzana
+                int aceleracionExtra = 2 + (Puntos - 70) / 4;
+                int aceleracionTotal = Dificultad.AceleracionPorComidaMs + aceleracionExtra;
+                int pisoOtono = Math.Max(30, Dificultad.VelocidadMinimaMs - 20);
+                VelocidadActualMs = Math.Max(pisoOtono, VelocidadActualMs - aceleracionTotal);
+            }
+            else
+            {
+                VelocidadActualMs = Math.Max(
+                    Dificultad.VelocidadMinimaMs,
+                    VelocidadActualMs - Dificultad.AceleracionPorComidaMs);
+            }
 
             if (!Comida.GenerarNueva(Ancho, Alto, Culebra, _random))
                 Estado = EstadoJuego.Victoria;
