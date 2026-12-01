@@ -1,0 +1,101 @@
+@using System.Net.Http.Json
+@using System.Text.Json.Serialization
+
+<footer class="creator-footer" aria-label="Información del creador">
+    <div class="creator-footer-inner">
+        <a class="creator-card"
+           href="@_perfilUrl"
+           target="_blank"
+           rel="noopener noreferrer"
+           title="Ver perfil de GitHub de @_nombreMostrar">
+            <span class="creator-avatar-wrap">
+                <img class="creator-avatar"
+                     src="@_avatarUrl"
+                     alt="Foto de perfil de GitHub de @_nombreMostrar"
+                     loading="lazy"
+                     referrerpolicy="no-referrer" />
+                <span class="creator-live-dot" title="Sincronizado en tiempo real con GitHub" aria-hidden="true"></span>
+            </span>
+
+            <div class="creator-meta">
+                <span class="creator-label">CREDITS // CREADOR</span>
+                <span class="creator-name-row">
+                    <strong class="creator-name">@_nombreMostrar</strong>
+                    <span class="creator-handle">@@@GithubUsuario</span>
+                </span>
+            </div>
+        </a>
+
+        <div class="creator-links">
+            <a class="btn-secondary compact-btn creator-gh-btn"
+               href="https://github.com/ivandev23/snakeCsharp-Vanilla"
+               target="_blank"
+               rel="noopener noreferrer">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <use href="@($"{Assets["icons.svg"]}#github")" />
+                </svg>
+                <span>GitHub Repo</span>
+            </a>
+        </div>
+    </div>
+</footer>
+
+@code {
+    private const string GithubUsuario = "ivandev23";
+    private static readonly HttpClient Http = CrearClienteHttp();
+
+    private string _nombreMostrar = "Ivan Mejia";
+    private string _perfilUrl = $"https://github.com/{GithubUsuario}";
+    private string _avatarUrl = UrlAvatarDirecto();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            var perfil = await Http.GetFromJsonAsync<GithubUserDto>(
+                $"https://api.github.com/users/{GithubUsuario}",
+                cts.Token);
+
+            if (perfil is not null)
+            {
+                if (!string.IsNullOrWhiteSpace(perfil.Name))
+                    _nombreMostrar = perfil.Name.Trim();
+                if (!string.IsNullOrWhiteSpace(perfil.HtmlUrl))
+                    _perfilUrl = perfil.HtmlUrl;
+                if (!string.IsNullOrWhiteSpace(perfil.AvatarUrl))
+                {
+                    var sep = perfil.AvatarUrl.Contains('?') ? '&' : '?';
+                    _avatarUrl = $"{perfil.AvatarUrl}{sep}s=160";
+                }
+            }
+        }
+        catch
+        {
+            // Mantener URL directa de avatar de GitHub en tiempo real si la API está limitada
+            _avatarUrl = UrlAvatarDirecto();
+        }
+    }
+
+    private static string UrlAvatarDirecto() =>
+        $"https://github.com/{GithubUsuario}.png?size=160&_t={DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 60}";
+
+    private static HttpClient CrearClienteHttp()
+    {
+        var client = new HttpClient();
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("CulebritaWeb/1.0");
+        return client;
+    }
+
+    private sealed class GithubUserDto
+    {
+        [JsonPropertyName("name")]
+        public string? Name { get; set; }
+
+        [JsonPropertyName("avatar_url")]
+        public string? AvatarUrl { get; set; }
+
+        [JsonPropertyName("html_url")]
+        public string? HtmlUrl { get; set; }
+    }
+}
