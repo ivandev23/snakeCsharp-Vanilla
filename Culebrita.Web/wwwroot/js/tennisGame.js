@@ -2676,8 +2676,87 @@
         updateCursorFromClient(e.clientX, e.clientY);
     }
 
+    // =====================================================================
+    //  CONTROLES TÁCTILES — todo en JS (antes pasaban por el servidor de Blazor y llegaban tarde)
+    //  · [data-touch-stick]: joystick analógico (arrastrar el dedo, admite diagonales)
+    //  · [data-touch-swing="hit|smash"]: golpea en cuanto se toca (pointerdown), no al soltar
+    // =====================================================================
+    let stickEl = null;
+    let stickPointer = null;
+
+    function updateStick(e) {
+        if (!stickEl) return;
+        const r = stickEl.getBoundingClientRect();
+        let dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
+        let dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+        const m = Math.hypot(dx, dy);
+        if (m > 1) { dx /= m; dy /= m; }
+        if (m < 0.22) { dx = 0; dy = 0; }
+        touchState.dx = dx;
+        touchState.dy = dy;
+        const knob = stickEl.querySelector(".stick-knob");
+        if (knob) knob.style.transform = `translate(${(dx * 60).toFixed(1)}%, ${(dy * 60).toFixed(1)}%)`;
+    }
+
+    function releaseStick() {
+        if (stickEl) {
+            const knob = stickEl.querySelector(".stick-knob");
+            if (knob) knob.style.transform = "";
+            stickEl.classList.remove("active");
+        }
+        stickEl = null;
+        stickPointer = null;
+        touchState.dx = 0;
+        touchState.dy = 0;
+    }
+
+    function touchSwing(isSmash) {
+        ensureAudio();
+        if (!state) return;
+        if (state.phase === "idle") {
+            // Como "Empezar partido" (en online lo arranca el servidor)
+            if (config.mode !== "online") {
+                state = createInitialState();
+                lastTimerSyncSec = -1;
+                setupServe();
+            }
+            return;
+        }
+        if (isSmash) touchState.smash = true;
+        else touchState.swing = true;
+    }
+
+    function onTouchPointerDown(e) {
+        const stick = e.target?.closest?.("[data-touch-stick]");
+        if (stick) {
+            e.preventDefault();
+            stickEl = stick;
+            stickPointer = e.pointerId;
+            stick.classList.add("active");
+            try { stick.setPointerCapture(e.pointerId); } catch { }
+            updateStick(e);
+            return;
+        }
+        const btn = e.target?.closest?.("[data-touch-swing]");
+        if (btn) {
+            e.preventDefault();
+            btn.classList.add("pressed");
+            setTimeout(() => btn.classList.remove("pressed"), 140);
+            touchSwing(btn.getAttribute("data-touch-swing") === "smash");
+        }
+    }
+
+    function onTouchPointerMove(e) {
+        if (e.pointerId === stickPointer) updateStick(e);
+    }
+
+    function onTouchPointerUp(e) {
+        if (e.pointerId === stickPointer) releaseStick();
+    }
+
     function onCanvasMouseDown(e) {
         if (!usesCursorAim()) return;
+        if (e.pointerType === "touch") e.preventDefault();
         ensureAudio();
         updateCursorFromClient(e.clientX, e.clientY);
 
@@ -2794,7 +2873,11 @@
             document.addEventListener("click", onFsButtonClick);
             document.addEventListener("fullscreenchange", onFullscreenChange);
             canvas.addEventListener("pointermove", onCanvasPointerMove);
-            canvas.addEventListener("mousedown", onCanvasMouseDown);
+            canvas.addEventListener("pointerdown", onCanvasMouseDown);
+            document.addEventListener("pointerdown", onTouchPointerDown, { passive: false });
+            document.addEventListener("pointermove", onTouchPointerMove);
+            document.addEventListener("pointerup", onTouchPointerUp);
+            document.addEventListener("pointercancel", onTouchPointerUp);
             if (!visibilityBound) {
                 document.addEventListener("visibilitychange", onVisibilityChange);
                 visibilityBound = true;
@@ -2964,6 +3047,11 @@
             window.removeEventListener("keyup", onKeyUp);
             document.removeEventListener("click", blurClickedButton, true);
             document.removeEventListener("click", onFsButtonClick);
+            document.removeEventListener("pointerdown", onTouchPointerDown);
+            document.removeEventListener("pointermove", onTouchPointerMove);
+            document.removeEventListener("pointerup", onTouchPointerUp);
+            document.removeEventListener("pointercancel", onTouchPointerUp);
+            releaseStick();
             document.removeEventListener("fullscreenchange", onFullscreenChange);
             if (isFullscreen()) {
                 if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -2985,7 +3073,7 @@
             }
             if (canvas) {
                 canvas.removeEventListener("pointermove", onCanvasPointerMove);
-                canvas.removeEventListener("mousedown", onCanvasMouseDown);
+                canvas.removeEventListener("pointerdown", onCanvasMouseDown);
             }
             keys.clear();
             canvas = null;

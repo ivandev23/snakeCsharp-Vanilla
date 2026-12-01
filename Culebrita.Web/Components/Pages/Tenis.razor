@@ -7,6 +7,7 @@
 @inject IJSRuntime JS
 @inject RankingService RankingService
 @inject NavigationManager Navigation
+@inject Culebrita.Web.Services.Tenis.SalaTenisService SalasTenis
 
 <PageTitle>Tenis Pixel Art — Arcade</PageTitle>
 
@@ -53,8 +54,8 @@
             }
             else
             {
-                <button type="button" class="btn-secondary compact-btn" @onclick="AbrirModalPerfil">
-                    Entrar al ranking
+                <button type="button" class="btn-secondary compact-btn ranking-entry" @onclick="AbrirModalPerfil">
+                    <b class="txt-long">Entrar al ranking</b><b class="txt-short">Ranking</b>
                 </button>
             }
 
@@ -93,7 +94,7 @@
                         </span>
                         <span class="mono-val timer-clock">@(_hud.Phase == "gameover" ? TablaRankingTenis.FormatearTiempo(_hud.ElapsedMs) : FormatearCronometro(_hud.ElapsedMs))</span>
                     </div>
-                    @if (_miMejorTiempoMs is int mejorMs)
+                    @if (_modo == "cpu" && _miMejorTiempoMs is int mejorMs)
                     {
                         <span class="best-time-badge inline-icon-label">
                             <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
@@ -108,7 +109,7 @@
                             <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                                 <use href="@($"{Assets["icons.svg"]}#trophy")" />
                             </svg>
-                            <span>Ranking por menor tiempo (1P vs CPU)</span>
+                            <span>@(_modo switch { "online" => EnSala ? $"Online 1 vs 1 • Sala {_codigoSala}" : "Online 1 vs 1", "pvp" => "2 jugadores en este equipo", _ => "Ranking por menor tiempo (1P vs CPU)" })</span>
                         </span>
                     }
                 </div>
@@ -134,7 +135,11 @@
                 <div class="score-row player-row enemy-row @(_hud.Server == 2 ? "serving" : "")">
                     <span class="player-name">
                         <span class="serve-dot" title="Al saque"></span>
-                        @_enemigoNombre
+                        @if (_modo == "online" && !string.IsNullOrWhiteSpace(_fotoRival))
+                        {
+                            <img class="score-avatar" src="@_fotoRival" alt="@_enemigoNombre" />
+                        }
+                        <span>@_enemigoNombre</span>
                     </span>
                     <span class="mono-val">@_hud.P2Sets</span>
                     <span class="mono-val">@_hud.P2Games</span>
@@ -179,7 +184,8 @@
                                 <span class="overlay-badge">Arcade 16-Bit • Pixel Art</span>
                                 <h1 class="overlay-title">Torneo Pixel Tennis</h1>
                                 <p class="overlay-subtitle">
-                                    Muévete con <strong>WASD / Flechas</strong>. Apunta en la cancha rival con el <strong>cursor</strong> y haz <strong>Clic Izq.</strong> (o <strong>Espacio</strong>) para lanzar y golpear, o <strong>Clic Der. / Shift</strong> para un Smash.
+                                    <span class="hint-desktop">Muévete con <strong>WASD / Flechas</strong>. Apunta en la cancha rival con el <strong>cursor</strong> y haz <strong>Clic Izq.</strong> (o <strong>Espacio</strong>) para lanzar y golpear, o <strong>Clic Der. / Shift</strong> para un Smash.</span>
+                                    <span class="hint-touch">Muévete con el <strong>joystick</strong> y <strong>toca la cancha rival</strong> para apuntar y golpear (o usa <strong>GOLPEAR / SMASH</strong>).</span>
                                 </p>
                                 <button type="button" class="btn-primary" @onclick="EmpezarPartido">
                                     Empezar partido
@@ -248,7 +254,7 @@
                         <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <use href="@($"{Assets["icons.svg"]}#tennis")" />
                         </svg>
-                        <span><strong>Saque P@_hud.Server:</strong> @(_hud.Server == 1 && _modo != "pvp" ? "Apunta con el cursor y haz Clic o pulsa Espacio para lanzar." : $"Pulsa {(_hud.Server == 1 ? "Espacio / Z" : "Enter")} para lanzar la pelota.")</span>
+                        <span><strong>Saque P@_hud.Server:</strong> <span class="hint-desktop">@(_hud.Server == 1 && _modo != "pvp" ? "Apunta con el cursor y haz Clic o pulsa Espacio para lanzar." : $"Pulsa {(_hud.Server == 1 ? "Espacio / Z" : "Enter")} para lanzar la pelota.")</span><span class="hint-touch">Toca GOLPEAR para lanzar la pelota.</span></span>
                     </span>
                 }
                 else if (_hud.Phase == "serve_toss" && (_hud.Server == 1 || _modo == "pvp"))
@@ -257,51 +263,36 @@
                         <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <use href="@($"{Assets["icons.svg"]}#bolt")" />
                         </svg>
-                        <span>¡Ahora! @(_hud.Server == 1 && _modo != "pvp" ? "Haz Clic o pulsa Espacio / Shift para sacar hacia la mira." : $"Pulsa {(_hud.Server == 1 ? "Espacio / Z / Shift" : "Enter")} para golpear el saque.")</span>
+                        <span>¡Ahora! <span class="hint-desktop">@(_hud.Server == 1 && _modo != "pvp" ? "Haz Clic o pulsa Espacio / Shift para sacar hacia la mira." : $"Pulsa {(_hud.Server == 1 ? "Espacio / Z / Shift" : "Enter")} para golpear el saque.")</span><span class="hint-touch">Toca la cancha rival (o GOLPEAR) para sacar.</span></span>
                     </span>
                 }
                 else if (_hud.Phase == "rally")
                 {
-                    <span>Peloteo actual: <strong>@_hud.RallyHits</strong> golpes • @(_modo != "pvp" ? "Mueve el cursor sobre la cancha rival para elegir dónde cae tu tiro." : "Usa ↑/↓ para tiro profundo o dejada.")</span>
+                    <span>Peloteo actual: <strong>@_hud.RallyHits</strong> golpes • <span class="hint-desktop">@(_modo != "pvp" ? "Mueve el cursor sobre la cancha rival para elegir dónde cae tu tiro." : "Usa ↑/↓ para tiro profundo o dejada.")</span><span class="hint-touch">Toca la cancha rival donde quieras que caiga.</span></span>
                 }
                 else
                 {
-                    <span>Estilo 2D Pixel Art • 320×220 nativo escalado sin desenfoque.</span>
+                    <span class="hint-desktop">Estilo 2D Pixel Art • Pulsa F para pantalla completa.</span><span class="hint-touch">@(_pantallaCompleta ? "Joystick para moverte • toca la cancha rival para golpear." : "Consejo: juega en pantalla completa con el botón ⛶ de la cancha.")</span>
                 }
             </div>
 
-            <!-- Controles táctiles para móvil/tablet -->
+            <!-- Controles táctiles (los maneja tennisGame.js directamente, sin pasar por el servidor) -->
             <div class="touch-controls">
-                <div class="dpad-row">
-                    <button type="button" class="pad-btn"
-                            @onpointerdown="() => MoverToque(-1, 0)"
-                            @onpointerup="() => MoverToque(0, 0)"
-                            @onpointercancel="() => MoverToque(0, 0)"
-                            @onpointerleave="() => MoverToque(0, 0)">◀</button>
-                    <div class="dpad-vert">
-                        <button type="button" class="pad-btn"
-                                @onpointerdown="() => MoverToque(0, -1)"
-                                @onpointerup="() => MoverToque(0, 0)"
-                                @onpointercancel="() => MoverToque(0, 0)"
-                                @onpointerleave="() => MoverToque(0, 0)">▲</button>
-                        <button type="button" class="pad-btn"
-                                @onpointerdown="() => MoverToque(0, 1)"
-                                @onpointerup="() => MoverToque(0, 0)"
-                                @onpointercancel="() => MoverToque(0, 0)"
-                                @onpointerleave="() => MoverToque(0, 0)">▼</button>
-                    </div>
-                    <button type="button" class="pad-btn"
-                            @onpointerdown="() => MoverToque(1, 0)"
-                            @onpointerup="() => MoverToque(0, 0)"
-                            @onpointercancel="() => MoverToque(0, 0)"
-                            @onpointerleave="() => MoverToque(0, 0)">▶</button>
+                <div class="touch-stick" data-touch-stick role="application" aria-label="Joystick: arrastra para moverte">
+                    <span class="stick-arrow up" aria-hidden="true">▲</span>
+                    <span class="stick-arrow down" aria-hidden="true">▼</span>
+                    <span class="stick-arrow left" aria-hidden="true">◀</span>
+                    <span class="stick-arrow right" aria-hidden="true">▶</span>
+                    <span class="stick-knob" aria-hidden="true"></span>
                 </div>
 
+                <span class="touch-tip">Toca la cancha rival para apuntar y golpear</span>
+
                 <div class="swing-btns">
-                    <button type="button" class="btn-primary touch-hit" @onclick="() => GolpeToque(false)">
+                    <button type="button" class="btn-primary touch-hit" data-touch-swing="hit">
                         GOLPEAR
                     </button>
-                    <button type="button" class="btn-secondary touch-hit" @onclick="() => GolpeToque(true)">
+                    <button type="button" class="btn-secondary touch-hit" data-touch-swing="smash">
                         <span>SMASH</span>
                         <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <use href="@($"{Assets["icons.svg"]}#bolt")" />
@@ -388,7 +379,16 @@
                             {
                                 var j = _sala?.Jugadores is { Length: 2 } js ? js[i] : null;
                                 var esYo = i + 1 == _miSlot;
+                                var fotoJ = j is null ? null : esYo ? _jugadorActual?.FotoDataUrl : _fotoRival;
                                 <li class="room-player @(j is null ? "empty" : "")">
+                                    @if (!string.IsNullOrWhiteSpace(fotoJ))
+                                    {
+                                        <img class="room-player-avatar" src="@fotoJ" alt="@j!.Nombre" />
+                                    }
+                                    else
+                                    {
+                                        <span class="room-player-avatar">@(j is null ? "?" : ObtenerInicial(j.Nombre))</span>
+                                    }
                                     <span class="room-player-role">@(i == 0 ? "Anfitrión" : "Invitado")</span>
                                     <span class="room-player-name">
                                         @(j?.Nombre ?? "Esperando rival…")
@@ -605,6 +605,28 @@
     private IReadOnlyList<PartidaOnlineTenis> _partidasOnline = [];
 
     private static readonly JsonSerializerOptions JsonWeb = new(JsonSerializerDefaults.Web);
+    private string? _fotoRival;
+    private string? _fotoRivalDe;        // playerId del que se cargó la foto
+
+    /// <summary>Carga la foto de perfil del rival (las fotos ya son públicas en el ranking).</summary>
+    private async Task ActualizarFotoRivalAsync()
+    {
+        var id = EnSala && RivalPresente && _codigoSala is not null
+            ? SalasTenis.PlayerIdDe(_codigoSala, _miSlot == 1 ? 2 : 1)
+            : null;
+        if (id == _fotoRivalDe) return;
+        _fotoRivalDe = id;
+        _fotoRival = null;
+        if (id is null) return;
+        try
+        {
+            _fotoRival = (await RankingService.ObtenerPorIdAsync(id))?.FotoDataUrl;
+        }
+        catch
+        {
+            _fotoRival = null;
+        }
+    }
 
     private bool EnSala => _miSlot > 0;
     private JugadorSalaOnline? Yo => EnSala && _sala?.Jugadores is { Length: 2 } j ? j[_miSlot - 1] : null;
@@ -1016,6 +1038,7 @@
         }
 
         _enemigoNombre = NombreRival();
+        await ActualizarFotoRivalAsync();
         await InvokeAsync(StateHasChanged);
     }
 
@@ -1065,22 +1088,6 @@
         await JS.InvokeVoidAsync("snakeGame.setTheme", _esModoOscuro ? "dark" : "light");
     }
 
-    private async Task MoverToque(int dx, int dy)
-    {
-        await JS.InvokeVoidAsync("tennisGame.setTouchMove", dx, dy);
-    }
-
-    private async Task GolpeToque(bool isSmash)
-    {
-        if (_hud.Phase == "idle")
-        {
-            if (_modo != "online")
-                await EmpezarPartido();
-            return;
-        }
-        await JS.InvokeVoidAsync("tennisGame.triggerTouchSwing", isSmash);
-    }
-
     [JSInvokable]
     public async Task OnFullscreenChanged(bool activo)
     {
@@ -1103,7 +1110,7 @@
         var juegos = izquierda ? _hud.P1Games : _hud.P2Games;
         var puntos = izquierda ? _hud.P1Points : _hud.P2Points;
         var saca = _hud.Phase is not ("idle" or "gameover") && _hud.Server == (izquierda ? 1 : 2);
-        var foto = izquierda ? _jugadorActual?.FotoDataUrl : null;
+        var foto = izquierda ? _jugadorActual?.FotoDataUrl : (_modo == "online" ? _fotoRival : null);
         var etiqueta = izquierda ? (_modo == "pvp" ? "Jugador 1" : "Tú") : _modo switch
         {
             "pvp" => "Jugador 2",
