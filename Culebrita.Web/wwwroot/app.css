@@ -1157,6 +1157,84 @@ body {
     color: var(--text-primary);
 }
 
+.ranking-search-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.65rem 1.35rem;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--glass-row-alt);
+}
+
+.ranking-search-input-wrap {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+}
+
+.ranking-search-icon {
+    position: absolute;
+    left: 0.78rem;
+    width: 15px;
+    height: 15px;
+    color: var(--text-secondary);
+    pointer-events: none;
+}
+
+.ranking-search-input {
+    width: 100%;
+    padding: 0.52rem 2.1rem 0.52rem 2.25rem;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card-subtle);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 0.86rem;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ranking-search-input:focus {
+    border-color: var(--accent-strong);
+    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.16);
+}
+
+.ranking-search-input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.ranking-search-clear {
+    position: absolute;
+    right: 0.45rem;
+    width: 24px;
+    height: 24px;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.ranking-search-clear:hover {
+    background: var(--glass-row-bg);
+    color: var(--text-primary);
+}
+
+.ranking-search-count {
+    flex-shrink: 0;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+}
+
 .ranking-scroll {
     overflow-y: auto;
 }

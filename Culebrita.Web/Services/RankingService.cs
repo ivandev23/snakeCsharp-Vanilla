@@ -1,7 +1,96 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Npgsql;
 
 namespace Culebrita.Web.Services;
+
+public static class RankingBusqueda
+{
+    public static bool Coincide(string? nombreJugador, string? consulta)
+    {
+        if (string.IsNullOrWhiteSpace(consulta))
+            return true;
+
+        if (string.IsNullOrWhiteSpace(nombreJugador))
+            return false;
+
+        var nombreNorm = Normalizar(nombreJugador);
+        var consultaNorm = Normalizar(consulta);
+        if (consultaNorm.Length == 0)
+            return true;
+
+        if (nombreNorm.Contains(consultaNorm, StringComparison.Ordinal))
+            return true;
+
+        var nombreCompacto = CompactarAlfanumerico(nombreNorm);
+        var consultaCompacta = CompactarAlfanumerico(consultaNorm);
+        if (consultaCompacta.Length > 0 && nombreCompacto.Contains(consultaCompacta, StringComparison.Ordinal))
+            return true;
+
+        var tokens = consultaNorm.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (tokens.Length > 1)
+        {
+            return tokens.All(t =>
+            {
+                if (nombreNorm.Contains(t, StringComparison.Ordinal))
+                    return true;
+                var tc = CompactarAlfanumerico(t);
+                return tc.Length > 0 && nombreCompacto.Contains(tc, StringComparison.Ordinal);
+            });
+        }
+
+        return false;
+    }
+
+    private static string Normalizar(string texto)
+    {
+        var descompuesto = texto.Trim().Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(descompuesto.Length);
+
+        foreach (var ch in descompuesto)
+        {
+            var cat = CharUnicodeInfo.GetUnicodeCategory(ch);
+            if (cat == UnicodeCategory.NonSpacingMark || cat == UnicodeCategory.SpacingCombiningMark)
+                continue;
+
+            switch (ch)
+            {
+                case 'ß':
+                    sb.Append("ss");
+                    break;
+                case 'æ' or 'Æ':
+                    sb.Append("ae");
+                    break;
+                case 'œ' or 'Œ':
+                    sb.Append("oe");
+                    break;
+                case 'ø' or 'Ø':
+                    sb.Append('o');
+                    break;
+                case 'ł' or 'Ł':
+                    sb.Append('l');
+                    break;
+                default:
+                    sb.Append(char.ToLowerInvariant(ch));
+                    break;
+            }
+        }
+
+        return sb.ToString().Normalize(NormalizationForm.FormC);
+    }
+
+    private static string CompactarAlfanumerico(string texto)
+    {
+        var sb = new StringBuilder(texto.Length);
+        foreach (var ch in texto)
+        {
+            if (char.IsLetterOrDigit(ch))
+                sb.Append(ch);
+        }
+        return sb.ToString();
+    }
+}
 
 public sealed class JugadorRanking
 {
