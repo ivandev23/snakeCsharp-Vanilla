@@ -106,14 +106,7 @@
                         <svg class="play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                             <use href="@($"{Assets["icons.svg"]}#play")" />
                         </svg>
-                        <span>Jugar ahora</span>
-                    </a>
-
-                    <a href="/tenis" class="btn-secondary hero-secondary-btn pixel-nav-btn">
-                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                            <use href="@($"{Assets["icons.svg"]}#tennis")" />
-                        </svg>
-                        <span>Jugar Tenis 2D</span>
+                        <span>Jugar Culebrita</span>
                     </a>
 
                     @if (_jugadorActual is null)
@@ -129,6 +122,37 @@
                 <img class="board-bg-image" src="@Assets["bosque-verde.svg"]" alt="" aria-hidden="true" />
                 <canvas class="board-canvas" @ref="_heroCanvasRef"></canvas>
                 <div class="hero-stage-tag">EN VIVO • 60 FPS</div>
+            </div>
+        </section>
+
+        <section class="hero-card tennis-hero-card">
+            <div class="hero-copy">
+                <span class="overlay-badge pixel-badge tennis-badge">Arcade Web • Tenis 2D</span>
+                <h2 class="hero-title pixel-section-title">Saca, golpea y domina la cancha.</h2>
+                <p class="hero-subtitle">
+                    Duelos 2.5D en césped, arcilla o pista dura, globos y remates smash, modo VS CPU o 2 jugadores y ranking por menor tiempo.
+                </p>
+
+                <div class="hero-actions">
+                    <a href="/tenis" class="btn-primary hero-play-link pixel-nav-btn">
+                        <svg class="play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <use href="@($"{Assets["icons.svg"]}#play")" />
+                        </svg>
+                        <span>Jugar Tenis 2D</span>
+                    </a>
+
+                    @if (_jugadorActual is null)
+                    {
+                        <button type="button" class="btn-secondary hero-secondary-btn pixel-nav-btn" @onclick="AbrirModalPerfil">
+                            Crear mi perfil
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="hero-stage tennis-hero-stage">
+                <canvas class="tennis-hero-canvas" @ref="_tennisHeroCanvasRef"></canvas>
+                <div class="hero-stage-tag">EN VIVO • CPU VS CPU</div>
             </div>
         </section>
 
@@ -161,6 +185,7 @@
 
     private ElementReference _heroCanvasRef;
     private ElementReference _heroWrapperRef;
+    private ElementReference _tennisHeroCanvasRef;
 
     private bool _jsInicializado;
     private bool _disposed;
@@ -208,6 +233,7 @@
         await JS.InvokeVoidAsync("snakeAudio.setMusicMode", "home");
 
         await JS.InvokeVoidAsync("snakeHero.init", _heroCanvasRef, _heroWrapperRef);
+        await JS.InvokeVoidAsync("tennisHero.init", _tennisHeroCanvasRef);
 
         _playerId = await JS.InvokeAsync<string>("snakeGame.getOrCreatePlayerId");
         await CargarPerfilYRankingAsync();
@@ -336,6 +362,7 @@
             try
             {
                 await JS.InvokeVoidAsync("snakeHero.dispose");
+                await JS.InvokeVoidAsync("tennisHero.dispose");
                 await JS.InvokeVoidAsync("snakeAudio.dispose");
             }
             catch (JSDisconnectedException)
