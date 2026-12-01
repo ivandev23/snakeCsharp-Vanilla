@@ -2197,3 +2197,9 @@ kbd {
     right: 0.75rem;
     top: 0.5rem;
 }
+
+/* Pantalla completa del tenis (modo alternativo sin Fullscreen API): sin scroll de fondo */
+html.tennis-fs-lock,
+html.tennis-fs-lock body {
+    overflow: hidden;
+}

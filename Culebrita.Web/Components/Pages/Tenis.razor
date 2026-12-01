@@ -141,8 +141,22 @@
                     <span class="mono-val highlight">@_hud.P2Points</span>
                 </div>
             </div>
+            <div class="tennis-stage" @ref="_stageRef">
+            <canvas class="tennis-backdrop" @ref="_backdropRef" aria-hidden="true"></canvas>
+            @PanelPantallaCompleta(true)
+            <div class="fs-center">
             <div class="tennis-canvas-frame @(_modo != "pvp" ? "cursor-aim" : "")">
                 <canvas class="tennis-canvas" @ref="_canvasRef"></canvas>
+
+                <button type="button"
+                        class="fs-toggle"
+                        data-tennis-fs
+                        title="@(_pantallaCompleta ? "Salir de pantalla completa (F o Esc)" : "Pantalla completa (F)")"
+                        aria-label="@(_pantallaCompleta ? "Salir de pantalla completa" : "Pantalla completa")">
+                    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                        <use href="@($"{Assets["icons.svg"]}#{(_pantallaCompleta ? "compress" : "expand")}")" />
+                    </svg>
+                </button>
 
                 @if (_hud.Phase == "idle")
                 {
@@ -294,6 +308,9 @@
                         </svg>
                     </button>
                 </div>
+            </div>
+            </div>
+            @PanelPantallaCompleta(false)
             </div>
         </section>
 
@@ -536,6 +553,9 @@
     private const string ProfileStorageKey = "culebrita_player_profile";
 
     private ElementReference _canvasRef;
+    private ElementReference _stageRef;
+    private ElementReference _backdropRef;
+    private bool _pantallaCompleta;
     private DotNetObjectReference<Tenis>? _selfRef;
     private bool _esModoOscuro = true;
     private bool _silenciado;
@@ -708,6 +728,7 @@
 
         _selfRef = DotNetObjectReference.Create(this);
         await JS.InvokeVoidAsync("tennisGame.init", _canvasRef, _selfRef, CrearConfig());
+        await JS.InvokeVoidAsync("tennisGame.setStage", _stageRef, _backdropRef);
         _jsInicializado = true;
 
         try
@@ -1058,6 +1079,92 @@
             return;
         }
         await JS.InvokeVoidAsync("tennisGame.triggerTouchSwing", isSmash);
+    }
+
+    [JSInvokable]
+    public async Task OnFullscreenChanged(bool activo)
+    {
+        _pantallaCompleta = activo;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private string TituloModoPantalla => _modo switch
+    {
+        "online" => "Online 1 vs 1",
+        "pvp" => "2P Local",
+        _ => "1P vs CPU"
+    };
+
+    /// <summary>Panel lateral del modo pantalla completa (izquierda = tú, derecha = rival).</summary>
+    private RenderFragment PanelPantallaCompleta(bool izquierda)
+    {
+        var nombre = izquierda ? NombreFila1 : _enemigoNombre;
+        var sets = izquierda ? _hud.P1Sets : _hud.P2Sets;
+        var juegos = izquierda ? _hud.P1Games : _hud.P2Games;
+        var puntos = izquierda ? _hud.P1Points : _hud.P2Points;
+        var saca = _hud.Phase is not ("idle" or "gameover") && _hud.Server == (izquierda ? 1 : 2);
+        var foto = izquierda ? _jugadorActual?.FotoDataUrl : null;
+        var etiqueta = izquierda ? (_modo == "pvp" ? "Jugador 1" : "Tú") : _modo switch
+        {
+            "pvp" => "Jugador 2",
+            "online" => "Rival",
+            _ => $"CPU • {FormatearDificultad(_dificultad)}"
+        };
+
+        return @<aside class="fs-panel @(izquierda ? "fs-left" : "fs-right")" aria-label="@(izquierda ? "Tu marcador" : "Marcador del rival")">
+            @if (izquierda)
+            {
+                <span class="fs-mode">@TituloModoPantalla</span>
+                <div class="fs-timer">
+                    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                        <use href="@($"{Assets["icons.svg"]}#clock")" />
+                    </svg>
+                    <span>TIEMPO</span>
+                    <strong class="mono-val">@FormatearCronometro(_hud.ElapsedMs)</strong>
+                </div>
+            }
+            else
+            {
+                <span class="fs-mode">@NombreCancha(_cancha) • @NombreAmbiente(_ambiente)</span>
+                <div class="fs-timer">
+                    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                        <use href="@($"{Assets["icons.svg"]}#tennis")" />
+                    </svg>
+                    <span>PELOTEO</span>
+                    <strong class="mono-val">@_hud.RallyHits</strong>
+                </div>
+            }
+
+            <span class="fs-label">@etiqueta</span>
+            <div class="fs-avatar-wrap">
+                @if (!string.IsNullOrWhiteSpace(foto))
+                {
+                    <img class="fs-avatar" src="@foto" alt="@nombre" />
+                }
+                else
+                {
+                    <span class="fs-avatar">@ObtenerInicial(nombre)</span>
+                }
+                @if (saca)
+                {
+                    <span class="fs-serve">AL SAQUE</span>
+                }
+            </div>
+            <span class="fs-name">@nombre</span>
+
+            <div class="fs-stat"><span>SETS</span><strong class="mono-val">@sets</strong></div>
+            <div class="fs-stat"><span>JUEGOS</span><strong class="mono-val">@juegos</strong></div>
+            <div class="fs-stat highlight"><span>PUNTOS</span><strong class="mono-val">@puntos</strong></div>
+
+            @if (izquierda && _modo == "cpu" && _miMejorTiempoMs is int mejor)
+            {
+                <span class="fs-foot">Récord: @TablaRankingTenis.FormatearTiempo(mejor)</span>
+            }
+            else if (!izquierda)
+            {
+                <span class="fs-foot">F / Esc para salir</span>
+            }
+        </aside>;
     }
 
     [JSInvokable]

@@ -69,7 +69,7 @@ public sealed class SalaTenisService(
     private const string Alfabeto = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     private const int LargoCodigo = 5;
     private const int MaxNombre = 24;
-    private const double IntervaloEnvioJuego = 1.0 / 30;
+    private const double IntervaloEnvioJuego = 1.0 / 60;
     private const double IntervaloEnvioReposo = 0.25;
 
     public static readonly TimeSpan GraciaReconexion = TimeSpan.FromSeconds(25);
