@@ -427,7 +427,9 @@
             const raw = localStorage.getItem(PROFILES_STORAGE_KEY);
             const parsed = raw ? JSON.parse(raw) : [];
             if (Array.isArray(parsed)) {
-                return parsed.filter(p => p && typeof p.id === "string" && p.id.length > 0).slice(0, MAX_BROWSER_PROFILES);
+                return parsed
+                    .filter(p => p && typeof p.id === "string" && p.id.length > 0 && p.id !== "_playerId")
+                    .slice(0, MAX_BROWSER_PROFILES);
             }
         } catch {}
         return [];
@@ -445,7 +447,9 @@
             const singleRaw = localStorage.getItem(PROFILE_STORAGE_KEY);
             if (singleRaw) {
                 const single = JSON.parse(singleRaw);
-                if (single && single.id && !list.some(p => p.id === single.id) && list.length < MAX_BROWSER_PROFILES) {
+                if (single && single.id === "_playerId") {
+                    localStorage.removeItem(PROFILE_STORAGE_KEY);
+                } else if (single && single.id && !list.some(p => p.id === single.id) && list.length < MAX_BROWSER_PROFILES) {
                     list.push({ id: single.id, nombre: single.nombre || "Jugador", fotoDataUrl: single.fotoDataUrl || null });
                     writeBrowserProfilesRaw(list);
                 }
@@ -1076,6 +1080,10 @@
         getOrCreatePlayerId() {
             try {
                 let id = localStorage.getItem(PLAYER_ID_KEY);
+                if (id === "_playerId") {
+                    id = null;
+                    localStorage.removeItem(PLAYER_ID_KEY);
+                }
                 if (!id) {
                     const list = migrateLegacyProfileToArray();
                     if (list.length > 0) {
