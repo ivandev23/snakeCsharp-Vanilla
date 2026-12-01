@@ -384,7 +384,21 @@ body {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: 0.75rem;
+}
+
+.panel-header .brand {
+    min-width: 0;
+}
+
+/* En el panel de la serpiente no cabe el texto: el botón de tema queda solo con el icono */
+.panel-header .theme-toggle {
+    padding: 0.46rem;
+}
+
+.panel-header .theme-toggle > span {
+    display: none;
 }
 
 .header-actions {
@@ -1438,6 +1452,8 @@ body {
 }
 
 .driver-name {
+    min-width: 0;
+    flex: 0 1 auto;
     font-weight: 700;
     font-size: 0.96rem;
     letter-spacing: 0.02em;
@@ -1810,7 +1826,7 @@ kbd {
     }
 
     .game-shell {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         gap: 0.9rem;
         max-width: 560px;
     }
@@ -1832,12 +1848,15 @@ kbd {
     }
 
     .difficulty-grid {
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 
     .diff-btn {
-        padding: 0.5rem 0.35rem;
-        font-size: 0.8rem;
+        min-width: 0;
+        padding: 0.5rem 0.2rem;
+        font-size: 0.72rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     .controls-hint {
@@ -2202,4 +2221,45 @@ kbd {
 html.tennis-fs-lock,
 html.tennis-fs-lock body {
     overflow: hidden;
+}
+
+/* Teléfonos estrechos: dificultad en 2x2 para que "Extremo" quepa */
+@media (max-width: 420px) {
+    .difficulty-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .diff-btn {
+        font-size: 0.8rem;
+    }
+}
+
+/* Ranking en teléfonos estrechos: más espacio para el nombre */
+@media (max-width: 420px) {
+    .ranking-table-head,
+    .ranking-row-item {
+        grid-template-columns: 34px minmax(0, 1fr) 56px 60px;
+        gap: 0.4rem;
+        padding-left: 0.6rem;
+        padding-right: 0.6rem;
+    }
+
+    .driver-cell {
+        gap: 0.45rem;
+    }
+
+    .driver-cell .avatar-circle.sm {
+        width: 26px;
+        height: 26px;
+        flex: none;
+    }
+
+    .driver-name {
+        font-size: 0.82rem;
+    }
+
+    .me-tag {
+        font-size: 0.58rem;
+        padding: 0.08rem 0.3rem;
+    }
 }

@@ -413,6 +413,16 @@ public sealed class SalaTenisService(
 
     // ================================================================== ayudas
 
+    /// <summary>playerId de un jugador de la sala (para mostrar su foto de perfil del ranking).</summary>
+    public string? PlayerIdDe(string codigo, int slot)
+    {
+        if (slot is < 1 or > 2 || !_salas.TryGetValue(NormalizarCodigo(codigo), out var sala)) return null;
+        lock (sala.Candado)
+        {
+            return sala.Jugadores[slot - 1]?.PlayerId;
+        }
+    }
+
     private async Task GuardarResultadoAsync(ResultadoPartido r, (string Nombre, string? PlayerId)[] jugadores)
     {
         try
