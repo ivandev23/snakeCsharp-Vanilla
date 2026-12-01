@@ -24,6 +24,30 @@
         <div class="tennis-topbar-actions">
             <a href="/jugar" class="btn-secondary compact-btn">🐍 Ir a Culebrita</a>
 
+            @if (_jugadorActual is not null)
+            {
+                <button type="button"
+                        class="player-chip clickable"
+                        @onclick="AbrirModalPerfil"
+                        title="Toca para editar o cambiar de perfil (hasta 2 por navegador)">
+                    @if (!string.IsNullOrWhiteSpace(_jugadorActual.FotoDataUrl))
+                    {
+                        <img class="avatar-circle xs" src="@_jugadorActual.FotoDataUrl" alt="@_jugadorActual.Nombre" />
+                    }
+                    else
+                    {
+                        <span class="avatar-circle xs">@ObtenerInicial(_jugadorActual.Nombre)</span>
+                    }
+                    <span class="player-chip-name">@_jugadorActual.Nombre</span>
+                </button>
+            }
+            else
+            {
+                <button type="button" class="btn-secondary compact-btn" @onclick="AbrirModalPerfil">
+                    Entrar al ranking
+                </button>
+            }
+
             <button type="button"
                     class="icon-btn"
                     @onclick="AlternarSonido"
@@ -338,7 +362,14 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _rankingTenis = await RankingService.ObtenerRankingTenisAsync();
+        try
+        {
+            _rankingTenis = await RankingService.ObtenerRankingTenisAsync();
+        }
+        catch
+        {
+            _rankingTenis = [];
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -348,14 +379,21 @@
         var savedTheme = await JS.InvokeAsync<string>("snakeGame.getStorage", "culebrita_theme", "dark");
         _esModoOscuro = !string.Equals(savedTheme, "light", StringComparison.OrdinalIgnoreCase);
 
-        _playerId = await JS.InvokeAsync<string>("snakeGame.getOrCreatePlayerId");
-        await CargarPerfilAsync();
-        ActualizarMiMejorTiempo();
-        RankingService.RankingTenisActualizado += AlActualizarRankingExterno;
-
         _selfRef = DotNetObjectReference.Create(this);
         await JS.InvokeVoidAsync("tennisGame.init", _canvasRef, _selfRef, CrearConfig());
         _jsInicializado = true;
+
+        try
+        {
+            _playerId = await JS.InvokeAsync<string>("snakeGame.getOrCreatePlayerId");
+            await CargarPerfilAsync();
+            ActualizarMiMejorTiempo();
+            RankingService.RankingTenisActualizado += AlActualizarRankingExterno;
+            await JS.InvokeVoidAsync("tennisGame.updateConfig", CrearConfig());
+        }
+        catch
+        {
+        }
 
         StateHasChanged();
     }
@@ -568,6 +606,7 @@
 
     private async Task AlGuardarPerfilAsync(JugadorRanking jugador)
     {
+        _playerId = jugador.Id;
         _jugadorActual = jugador;
         _nombreJugador = jugador.Nombre;
         _nombreMostrar = jugador.Nombre;
@@ -606,6 +645,14 @@
         "pro" => "Pro",
         _ => "Normal"
     };
+
+    private static string ObtenerInicial(string? nombre)
+    {
+        if (string.IsNullOrWhiteSpace(nombre))
+            return "?";
+
+        return nombre.Trim()[0].ToString().ToUpperInvariant();
+    }
 
     public async ValueTask DisposeAsync()
     {

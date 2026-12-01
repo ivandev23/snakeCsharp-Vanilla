@@ -136,7 +136,14 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _ranking = await RankingService.ObtenerRankingAsync();
+        try
+        {
+            _ranking = await RankingService.ObtenerRankingAsync();
+        }
+        catch
+        {
+            _ranking = [];
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -236,6 +243,7 @@
 
     private async Task AlGuardarPerfilAsync(JugadorRanking jugador)
     {
+        _playerId = jugador.Id;
         _jugadorActual = jugador;
         _ranking = await RankingService.ObtenerRankingAsync();
         _mostrarModalPerfil = false;

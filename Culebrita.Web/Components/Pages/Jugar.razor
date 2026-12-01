@@ -14,9 +14,9 @@
         <section class="board-column">
             <div class="board-stage @ObtenerClaseTamanoTablero()" @ref="_boardWrapperRef">
                 <img class="board-bg-image" src="@Assets["bosque-verde.svg"]" alt="" aria-hidden="true" />
-                <img class="board-bg-storm @(_juego.Puntos >= 20 ? "visible" : "")" src="@Assets["bosque-lluvia.svg"]" alt="" aria-hidden="true" />
-                <img class="board-bg-winter @(_juego.Puntos >= 45 ? "visible" : "")" src="@Assets["bosque-invierno.svg"]" alt="" aria-hidden="true" />
-                <img class="board-bg-autumn @(_juego.Puntos >= 60 ? "visible" : "")" src="@Assets["bosque-otono.svg"]" alt="" aria-hidden="true" />
+                <img class="board-bg-storm @(_puntos >= 20 ? "visible" : "")" src="@Assets["bosque-lluvia.svg"]" alt="" aria-hidden="true" />
+                <img class="board-bg-winter @(_puntos >= 45 ? "visible" : "")" src="@Assets["bosque-invierno.svg"]" alt="" aria-hidden="true" />
+                <img class="board-bg-autumn @(_puntos >= 60 ? "visible" : "")" src="@Assets["bosque-otono.svg"]" alt="" aria-hidden="true" />
                 <canvas class="board-canvas" @ref="_canvasRef"></canvas>
 
                 @if (!string.IsNullOrEmpty(_textoAvisoFase))
@@ -26,11 +26,11 @@
                     </div>
                 }
 
-                @if (_juego.Estado == EstadoJuego.Inicio)
+                @if (_estadoActual == EstadoJuego.Inicio)
                 {
                     <div class="board-overlay" @onclick="IniciarDesdeToque">
                         <div class="overlay-card">
-                            <span class="overlay-badge">@_juego.Dificultad.Nombre</span>
+                            <span class="overlay-badge">@_dificultadActual.Nombre</span>
                             <h2 class="overlay-title">¡Listo para jugar!</h2>
                             <p class="overlay-subtitle">
                                 Presiona una tecla de dirección o desliza el dedo para empezar.
@@ -41,7 +41,7 @@
                         </div>
                     </div>
                 }
-                else if (_juego.Estado == EstadoJuego.Pausado)
+                else if (_estadoActual == EstadoJuego.Pausado)
                 {
                     <div class="board-overlay">
                         <div class="overlay-card">
@@ -56,11 +56,11 @@
                         </div>
                     </div>
                 }
-                else if (_juego.Estado is EstadoJuego.GameOver or EstadoJuego.Victoria)
+                else if (_estadoActual is EstadoJuego.GameOver or EstadoJuego.Victoria)
                 {
                     <div class="board-overlay">
                         <div class="overlay-card">
-                            @if (_juego.Estado == EstadoJuego.Victoria)
+                            @if (_estadoActual == EstadoJuego.Victoria)
                             {
                                 <span class="overlay-badge gold">¡Tablero completo!</span>
                                 <h2 class="overlay-title">¡Ganaste!</h2>
@@ -71,7 +71,7 @@
                                 <h2 class="overlay-title">Game Over</h2>
                             }
 
-                            <div class="overlay-score">@_juego.Puntos pts</div>
+                            <div class="overlay-score">@_puntos pts</div>
 
                             @if (_nuevoRecord)
                             {
@@ -130,7 +130,7 @@
             <div class="stats-grid">
                 <div class="stat-box">
                     <span class="stat-label">Puntaje</span>
-                    <span class="stat-value highlight">@_juego.Puntos</span>
+                    <span class="stat-value highlight">@_puntos</span>
                 </div>
                 <div class="stat-box">
                     <span class="stat-label">Récord</span>
@@ -182,7 +182,7 @@
                 <div class="difficulty-grid">
                     @foreach (var dif in Dificultad.Todas)
                     {
-                        var activa = dif.Nivel == _juego.Dificultad.Nivel;
+                        var activa = dif.Nivel == _dificultadActual.Nivel;
                         <button type="button"
                                 class="diff-btn @(activa ? "active" : "")"
                                 @onclick="() => SeleccionarDificultad(dif)">
@@ -195,9 +195,9 @@
             <div class="action-row">
                 <button type="button"
                         class="btn-secondary"
-                        disabled="@(_juego.Estado is not (EstadoJuego.Jugando or EstadoJuego.Pausado))"
+                        disabled="@(_estadoActual is not (EstadoJuego.Jugando or EstadoJuego.Pausado))"
                         @onclick="AlternarPausa">
-                    @(_juego.Estado == EstadoJuego.Pausado ? "▶ Reanudar" : "⏸ Pausar")
+                    @(_estadoActual == EstadoJuego.Pausado ? "▶ Reanudar" : "⏸ Pausar")
                 </button>
                 <button type="button"
                         class="btn-secondary"
@@ -241,7 +241,7 @@
              Closing="_cerrandoModalPerfil"
              PlayerId="_playerId"
              RecordActual="_record"
-             DificultadActual="@_juego.Dificultad.Nombre"
+             DificultadActual="@_dificultadActual.Nombre"
              JugadorActual="_jugadorActual"
              OnPerfilGuardado="AlGuardarPerfilAsync"
              OnCerrarClick="CerrarModalesAsync" />
@@ -252,30 +252,25 @@
     private const string MutedStorageKey = "culebrita_muted";
     private const string ProfileStorageKey = "culebrita_player_profile";
 
-    private readonly Juego _juego = new(ancho: 20, alto: 20, dificultad: Dificultad.Normal, expandirPorFases: true);
-
     private ElementReference _canvasRef;
     private ElementReference _boardWrapperRef;
     private DotNetObjectReference<Jugar>? _dotNetRef;
 
-    private CancellationTokenSource? _loopCts;
     private CancellationTokenSource? _avisoCts;
     private bool _jsInicializado;
     private bool _disposed;
 
+    private Dificultad _dificultadActual = Dificultad.Normal;
+    private EstadoJuego _estadoActual = EstadoJuego.Inicio;
+    private int _puntos;
     private int _record;
     private bool _nuevoRecord;
-    private bool _recordCelebradoEnPartida;
     private bool _esModoOscuro = true;
     private bool _silenciado;
 
-    private bool _avisoTormentaMostrado;
-    private bool _avisoInviernoMostrado;
-    private bool _avisoOtonoMostrado;
     private string? _textoAvisoFase;
     private string _claseAvisoFase = "storm-warning-text";
     private int _avisoFaseKey;
-    private bool _esperaTransicionFase;
 
     private string? _playerId;
     private JugadorRanking? _jugadorActual;
@@ -292,18 +287,34 @@
 
     private sealed record PerfilLocalCache(string Id, string Nombre, string? FotoDataUrl);
 
+    public sealed class SnakeClientHud
+    {
+        public string State { get; set; } = "Inicio";
+        public int Points { get; set; }
+        public int Record { get; set; }
+        public bool NuevoRecord { get; set; }
+        public string DifficultyKey { get; set; } = "Normal";
+        public string DifficultyName { get; set; } = "Normal";
+        public string? BannerText { get; set; }
+        public string? BannerClass { get; set; }
+    }
+
     protected override async Task OnInitializedAsync()
     {
-        _ranking = await RankingService.ObtenerRankingAsync();
+        try
+        {
+            _ranking = await RankingService.ObtenerRankingAsync();
+        }
+        catch
+        {
+            _ranking = [];
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender)
             return;
-
-        _dotNetRef = DotNetObjectReference.Create(this);
-        await JS.InvokeVoidAsync("snakeGame.init", _canvasRef, _boardWrapperRef, _dotNetRef);
 
         var temaGuardado = await JS.InvokeAsync<string>("snakeGame.getStorage", ThemeStorageKey, "dark");
         _esModoOscuro = temaGuardado != "light";
@@ -318,12 +329,21 @@
         await JS.InvokeVoidAsync("snakeAudio.init", _silenciado);
         await JS.InvokeVoidAsync("snakeAudio.setMusicMode", "menu");
 
-        _playerId = await JS.InvokeAsync<string>("snakeGame.getOrCreatePlayerId");
-        await CargarPerfilYRankingAsync();
-        RankingService.RankingActualizado += AlActualizarRankingExterno;
-
+        _dotNetRef = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("snakeGame.initLocal", _canvasRef, _boardWrapperRef, _dotNetRef, _dificultadActual.Nivel.ToString(), _record);
         _jsInicializado = true;
-        await EnviarEstadoAlCanvasAsync();
+
+        try
+        {
+            _playerId = await JS.InvokeAsync<string>("snakeGame.getOrCreatePlayerId");
+            await CargarPerfilYRankingAsync();
+            await JS.InvokeVoidAsync("snakeGame.setLocalRecord", _record);
+            RankingService.RankingActualizado += AlActualizarRankingExterno;
+        }
+        catch
+        {
+        }
+
         StateHasChanged();
     }
 
@@ -348,7 +368,7 @@
                                 cache.Nombre,
                                 cache.FotoDataUrl,
                                 _record,
-                                _juego.Dificultad.Nombre);
+                                _dificultadActual.Nombre);
 
                             if (res.Exito)
                                 _jugadorActual = res.Jugador;
@@ -367,7 +387,7 @@
                     _record = _jugadorActual.MejorPuntaje;
                 else if (_record > _jugadorActual.MejorPuntaje)
                 {
-                    await RankingService.ActualizarPuntajeAsync(_playerId, _record, _juego.Dificultad.Nombre);
+                    await RankingService.ActualizarPuntajeAsync(_playerId, _record, _dificultadActual.Nombre);
                     _jugadorActual = await RankingService.ObtenerPorIdAsync(_playerId);
                     _ultimoPuntajeSincronizado = _jugadorActual?.MejorPuntaje ?? _record;
                 }
@@ -393,7 +413,7 @@
 
     private async Task AbrirModalRankingAsync()
     {
-        if (_juego.Estado == EstadoJuego.Jugando)
+        if (_estadoActual == EstadoJuego.Jugando)
             await AlternarPausa();
 
         await SincronizarPendienteAhoraAsync();
@@ -402,17 +422,19 @@
         _cerrandoModalPerfil = false;
         _mostrarModalPerfil = false;
         _mostrarModalRanking = true;
+        InvocarJsEnSegundoPlano("snakeGame.setModalOpen", true);
     }
 
     private async Task AbrirModalPerfil()
     {
-        if (_juego.Estado == EstadoJuego.Jugando)
+        if (_estadoActual == EstadoJuego.Jugando)
             await AlternarPausa();
 
         _cerrandoModalRanking = false;
         _cerrandoModalPerfil = false;
         _mostrarModalRanking = false;
         _mostrarModalPerfil = true;
+        InvocarJsEnSegundoPlano("snakeGame.setModalOpen", true);
     }
 
     private async Task CerrarModalesAsync()
@@ -431,17 +453,30 @@
         _mostrarModalPerfil = false;
         _cerrandoModalRanking = false;
         _cerrandoModalPerfil = false;
+        InvocarJsEnSegundoPlano("snakeGame.setModalOpen", false);
     }
 
     private async Task AlGuardarPerfilAsync(JugadorRanking jugador)
     {
-        bool estabaEditando = _jugadorActual is not null;
+        bool cambioPerfil = _playerId != jugador.Id;
+        bool estabaEditando = _jugadorActual is not null && !cambioPerfil;
+
+        _playerId = jugador.Id;
         _jugadorActual = jugador;
         _ultimoPuntajeSincronizado = jugador.MejorPuntaje;
+
+        if (cambioPerfil)
+        {
+            _record = jugador.MejorPuntaje;
+            await JS.InvokeVoidAsync("snakeGame.setStorage", RecordStorageKey, _record);
+            await JS.InvokeVoidAsync("snakeGame.setLocalRecord", _record, true);
+        }
+
         _ranking = await RankingService.ObtenerRankingAsync();
         _mostrarModalPerfil = false;
         _cerrandoModalPerfil = false;
         _mostrarModalRanking = !estabaEditando;
+        InvocarJsEnSegundoPlano("snakeGame.setModalOpen", ModalAbierto);
     }
 
     [JSInvokable]
@@ -453,147 +488,73 @@
     }
 
     [JSInvokable]
-    public async Task OnDirectionInput(string dir)
+    public Task OnSnakeClientHud(SnakeClientHud hud)
     {
-        if (_disposed || ModalAbierto) return;
+        if (_disposed) return Task.CompletedTask;
 
-        Direccion? direccion = dir switch
+        if (Enum.TryParse<EstadoJuego>(hud.State, out var parsedState))
+            _estadoActual = parsedState;
+
+        _puntos = hud.Points;
+        _record = Math.Max(_record, hud.Record);
+        _nuevoRecord = hud.NuevoRecord;
+
+        if (!string.IsNullOrEmpty(hud.BannerText) && !string.IsNullOrEmpty(hud.BannerClass))
+            ActivarAvisoFase(hud.BannerText, hud.BannerClass);
+
+        if (_jugadorActual is not null && _puntos > _jugadorActual.MejorPuntaje)
         {
-            "up" => Direccion.Arriba,
-            "down" => Direccion.Abajo,
-            "left" => Direccion.Izquierda,
-            "right" => Direccion.Derecha,
-            _ => null
-        };
-
-        if (direccion is null) return;
-
-        bool estabaEnInicio = _juego.Estado == EstadoJuego.Inicio;
-        if (_juego.EncolarDireccion(direccion.Value))
-        {
-            if (_jsInicializado)
-            {
-                InvocarJsEnSegundoPlano("snakeAudio.playTurn");
-                if (estabaEnInicio)
-                    InvocarJsEnSegundoPlano("snakeAudio.setMusicMode", "playing");
-            }
-
-            if (estabaEnInicio)
-                await EjecutarTickYAbrirLoopAsync();
+            _jugadorActual.MejorPuntaje = _puntos;
+            _jugadorActual.DificultadMejorPuntaje = hud.DifficultyName;
         }
-    }
 
-    [JSInvokable]
-    public async Task OnAnyStartKey()
-    {
-        if (_disposed || ModalAbierto || _juego.Estado != EstadoJuego.Inicio) return;
-        await IniciarDesdeBoton();
-    }
+        bool finDePartida = _estadoActual is EstadoJuego.GameOver or EstadoJuego.Victoria;
+        ProgramarSincronizacionRanking(forzar: finDePartida);
 
-    [JSInvokable]
-    public async Task OnSpacePressed()
-    {
-        if (_disposed || ModalAbierto) return;
-
-        if (_juego.Estado == EstadoJuego.Inicio)
-        {
-            await IniciarDesdeBoton();
-        }
-        else if (_juego.Estado is EstadoJuego.Jugando or EstadoJuego.Pausado)
-        {
-            await AlternarPausa();
-        }
-        else if (_juego.Estado is EstadoJuego.GameOver or EstadoJuego.Victoria)
-        {
-            await ReiniciarJuego();
-        }
+        return InvokeAsync(StateHasChanged);
     }
 
     private async Task IniciarDesdeToque()
     {
-        if (_juego.Estado == EstadoJuego.Inicio)
-            await IniciarDesdeBoton();
+        if (_estadoActual == EstadoJuego.Inicio && _jsInicializado)
+            await JS.InvokeVoidAsync("snakeGame.startLocalMatch");
     }
 
     private async Task IniciarDesdeBoton()
     {
-        if (_juego.Estado != EstadoJuego.Inicio) return;
-
-        _juego.Iniciar();
-        if (_jsInicializado)
-            await JS.InvokeVoidAsync("snakeAudio.setMusicMode", "playing");
-
-        await EjecutarTickYAbrirLoopAsync();
+        if (_estadoActual == EstadoJuego.Inicio && _jsInicializado)
+            await JS.InvokeVoidAsync("snakeGame.startLocalMatch");
     }
 
     private async Task AlternarPausa()
     {
-        _juego.AlternarPausa();
-        bool pausado = _juego.Estado == EstadoJuego.Pausado;
-
         if (_jsInicializado)
-        {
-            await JS.InvokeVoidAsync("snakeAudio.playPause", pausado);
-            await JS.InvokeVoidAsync("snakeAudio.setMusicMode", pausado ? "paused" : "playing");
-        }
-
-        if (_juego.Estado == EstadoJuego.Jugando)
-        {
-            await EjecutarTickYAbrirLoopAsync();
-        }
-        else
-        {
-            DetenerLoop();
-            ProgramarSincronizacionRanking(forzar: true);
-            await EnviarEstadoAlCanvasAsync();
-            StateHasChanged();
-        }
+            await JS.InvokeVoidAsync("snakeGame.toggleLocalPause");
     }
 
     private async Task SeleccionarDificultad(Dificultad dificultad)
     {
-        DetenerLoop();
         CancelarAvisoFase();
+        _dificultadActual = dificultad;
         _nuevoRecord = false;
-        _recordCelebradoEnPartida = false;
-        _avisoTormentaMostrado = false;
-        _avisoInviernoMostrado = false;
-        _avisoOtonoMostrado = false;
         _textoAvisoFase = null;
-        _esperaTransicionFase = false;
-        _juego.CambiarDificultad(dificultad);
+        _puntos = 0;
+        _estadoActual = EstadoJuego.Inicio;
+
         if (_jsInicializado)
-        {
-            await JS.InvokeVoidAsync("snakeAudio.setAutumnMode", false);
-            await JS.InvokeVoidAsync("snakeAudio.setWinterMode", false);
-            await JS.InvokeVoidAsync("snakeAudio.setStormMode", false);
-            await JS.InvokeVoidAsync("snakeAudio.setMusicMode", "menu");
-        }
-        await EnviarEstadoAlCanvasAsync();
-        StateHasChanged();
+            await JS.InvokeVoidAsync("snakeGame.resetLocal", dificultad.Nivel.ToString());
     }
 
     private async Task ReiniciarJuego()
     {
-        DetenerLoop();
         CancelarAvisoFase();
         _nuevoRecord = false;
-        _recordCelebradoEnPartida = false;
-        _avisoTormentaMostrado = false;
-        _avisoInviernoMostrado = false;
-        _avisoOtonoMostrado = false;
         _textoAvisoFase = null;
-        _esperaTransicionFase = false;
-        _juego.Reiniciar();
+        _puntos = 0;
+        _estadoActual = EstadoJuego.Inicio;
+
         if (_jsInicializado)
-        {
-            await JS.InvokeVoidAsync("snakeAudio.setAutumnMode", false);
-            await JS.InvokeVoidAsync("snakeAudio.setWinterMode", false);
-            await JS.InvokeVoidAsync("snakeAudio.setStormMode", false);
-            await JS.InvokeVoidAsync("snakeAudio.setMusicMode", "menu");
-        }
-        await EnviarEstadoAlCanvasAsync();
-        StateHasChanged();
+            await JS.InvokeVoidAsync("snakeGame.resetLocal", _dificultadActual.Nivel.ToString());
     }
 
     private async Task AlternarTema()
@@ -607,146 +568,6 @@
         _silenciado = !_silenciado;
         await JS.InvokeVoidAsync("snakeGame.setStorage", MutedStorageKey, _silenciado ? "true" : "false");
         await JS.InvokeVoidAsync("snakeAudio.setMuted", _silenciado);
-    }
-
-    private async Task EjecutarTickYAbrirLoopAsync()
-    {
-        DetenerLoop();
-        _loopCts = new CancellationTokenSource();
-        var token = _loopCts.Token;
-
-        await AvanzarUnTickAsync();
-
-        if (_juego.Estado == EstadoJuego.Jugando && !token.IsCancellationRequested)
-            _ = EjecutarLoopAsync(token);
-    }
-
-    private async Task EjecutarLoopAsync(CancellationToken token)
-    {
-        try
-        {
-            while (!token.IsCancellationRequested && _juego.Estado == EstadoJuego.Jugando)
-            {
-                if (_esperaTransicionFase)
-                {
-                    _esperaTransicionFase = false;
-                    await Task.Delay(1800, token);
-                    if (token.IsCancellationRequested || _juego.Estado != EstadoJuego.Jugando)
-                        break;
-                }
-
-                var delayMs = _juego.EnGraciaDePared
-                    ? Math.Max(_juego.VelocidadActualMs, 115)
-                    : _juego.VelocidadActualMs;
-
-                await Task.Delay(delayMs, token);
-                if (token.IsCancellationRequested || _juego.Estado != EstadoJuego.Jugando)
-                    break;
-
-                await InvokeAsync(AvanzarUnTickAsync);
-            }
-        }
-        catch (TaskCanceledException)
-        {
-            // Cancelación normal al pausar o reiniciar
-        }
-    }
-
-    private async Task AvanzarUnTickAsync()
-    {
-        if (_disposed) return;
-
-        int recordPrevio = _record;
-        _juego.Actualizar();
-
-        if (_juego.Puntos >= 70 && !_avisoOtonoMostrado)
-        {
-            _avisoTormentaMostrado = true;
-            _avisoInviernoMostrado = true;
-            _avisoOtonoMostrado = true;
-            _esperaTransicionFase = true;
-            _juego.Culebra.FijarSnapshotActual();
-            ActivarAvisoFase("Viento de otoño", "autumn-warning-text");
-            if (_jsInicializado)
-                InvocarJsEnSegundoPlano("snakeAudio.setAutumnMode", true);
-        }
-        else if (_juego.Puntos >= 45 && !_avisoInviernoMostrado)
-        {
-            _avisoTormentaMostrado = true;
-            _avisoInviernoMostrado = true;
-            _esperaTransicionFase = true;
-            _juego.Culebra.FijarSnapshotActual();
-            ActivarAvisoFase("Relájate...", "winter-warning-text");
-            if (_jsInicializado)
-                InvocarJsEnSegundoPlano("snakeAudio.setWinterMode", true);
-        }
-        else if (_juego.Puntos >= 20 && !_avisoTormentaMostrado)
-        {
-            _avisoTormentaMostrado = true;
-            _esperaTransicionFase = true;
-            _juego.Culebra.FijarSnapshotActual();
-            ActivarAvisoFase("Ten cuidado", "storm-warning-text");
-            if (_jsInicializado)
-                InvocarJsEnSegundoPlano("snakeAudio.setStormMode", true);
-        }
-
-        bool superoRecordAhora = false;
-        bool recordActualizado = false;
-        if (_juego.Puntos > _record)
-        {
-            _record = _juego.Puntos;
-            _nuevoRecord = true;
-            recordActualizado = true;
-            if (recordPrevio > 0 && !_recordCelebradoEnPartida)
-            {
-                bool yaHuboCambioFase = _esperaTransicionFase;
-                _recordCelebradoEnPartida = true;
-                superoRecordAhora = true;
-                _esperaTransicionFase = true;
-                _juego.Culebra.FijarSnapshotActual();
-
-                var texto = yaHuboCambioFase && !string.IsNullOrEmpty(_textoAvisoFase)
-                    ? $"{_textoAvisoFase} • ¡Felicidades!"
-                    : "¡Felicidades!";
-                ActivarAvisoFase(texto, "record-warning-text");
-            }
-        }
-
-        if (_jugadorActual is not null && _juego.Puntos > _jugadorActual.MejorPuntaje)
-        {
-            _jugadorActual.MejorPuntaje = _juego.Puntos;
-            _jugadorActual.DificultadMejorPuntaje = _juego.Dificultad.Nombre;
-        }
-
-        await EnviarEstadoAlCanvasAsync();
-        StateHasChanged();
-
-        if (_jsInicializado)
-        {
-            if (recordActualizado)
-                InvocarJsEnSegundoPlano("snakeGame.setStorage", RecordStorageKey, _record);
-
-            if (_juego.Estado == EstadoJuego.GameOver)
-            {
-                InvocarJsEnSegundoPlano("snakeAudio.playGameOver");
-                InvocarJsEnSegundoPlano("snakeAudio.setMusicMode", "paused");
-            }
-            else if (_juego.Estado == EstadoJuego.Victoria)
-            {
-                InvocarJsEnSegundoPlano("snakeAudio.playVictory");
-                InvocarJsEnSegundoPlano("snakeAudio.setMusicMode", "menu");
-            }
-            else if (_juego.AcabaDeComer)
-            {
-                if (superoRecordAhora)
-                    InvocarJsEnSegundoPlano("snakeAudio.playNewRecord");
-                else
-                    InvocarJsEnSegundoPlano("snakeAudio.playEat", _juego.Puntos);
-            }
-        }
-
-        bool finDePartida = _juego.Estado is EstadoJuego.GameOver or EstadoJuego.Victoria;
-        ProgramarSincronizacionRanking(forzar: finDePartida);
     }
 
     private void ProgramarSincronizacionRanking(bool forzar)
@@ -817,11 +638,11 @@
 
     private string ObtenerClaseTamanoTablero()
     {
-        if (_juego.Puntos >= 70)
+        if (_puntos >= 70)
             return "autumn-expanded";
-        if (_juego.Puntos >= 45)
+        if (_puntos >= 45)
             return "winter-expanded";
-        if (_juego.Puntos >= 20)
+        if (_puntos >= 20)
             return "storm-expanded";
         return "";
     }
@@ -865,45 +686,6 @@
         }
     }
 
-    private async Task EnviarEstadoAlCanvasAsync()
-    {
-        if (!_jsInicializado || _disposed) return;
-
-        var snapshot = new
-        {
-            cols = _juego.Ancho,
-            rows = _juego.Alto,
-            prevSnake = _juego.Culebra.SegmentosAnteriores.Select(p => new { x = p.X, y = p.Y }).ToArray(),
-            snake = _juego.Culebra.Segmentos.Select(p => new { x = p.X, y = p.Y }).ToArray(),
-            food = new { x = _juego.Comida.Posicion.X, y = _juego.Comida.Posicion.Y },
-            dir = new { dx = _juego.Culebra.DireccionActual.Dx, dy = _juego.Culebra.DireccionActual.Dy },
-            state = _juego.Estado.ToString(),
-            tickMs = _juego.VelocidadActualMs,
-            ateFood = _juego.AcabaDeComer,
-            eatenPos = _juego.PosicionComidaAnterior is Punto pComida
-                ? new { x = pComida.X, y = pComida.Y }
-                : null
-        };
-
-        try
-        {
-            await JS.InvokeVoidAsync("snakeGame.updateState", snapshot);
-        }
-        catch (JSDisconnectedException)
-        {
-        }
-    }
-
-    private void DetenerLoop()
-    {
-        if (_loopCts is not null)
-        {
-            _loopCts.Cancel();
-            _loopCts.Dispose();
-            _loopCts = null;
-        }
-    }
-
     private static string ObtenerInicial(string? nombre)
     {
         if (string.IsNullOrWhiteSpace(nombre))
@@ -916,7 +698,6 @@
     {
         _disposed = true;
         RankingService.RankingActualizado -= AlActualizarRankingExterno;
-        DetenerLoop();
         CancelarAvisoFase();
         await SincronizarPendienteAhoraAsync();
 

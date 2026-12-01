@@ -31,6 +31,428 @@
     let camZoomStart = 0;
     const CAM_ZOOM_MS = 950;
 
+    // ---------------- Motor local en cliente (60 FPS sin latencia de red) ----------------
+    const SNAKE_DIFFS = {
+        Facil: { key: "Facil", nombre: "Fácil", initialMs: 195, minMs: 120, accel: 1 },
+        Normal: { key: "Normal", nombre: "Normal", initialMs: 120, minMs: 60, accel: 4 },
+        Dificil: { key: "Dificil", nombre: "Difícil", initialMs: 95, minMs: 46, accel: 5 },
+        Extremo: { key: "Extremo", nombre: "Extremo", initialMs: 78, minMs: 36, accel: 7 }
+    };
+
+    const DIRS = {
+        up: { dx: 0, dy: -1 },
+        down: { dx: 0, dy: 1 },
+        left: { dx: -1, dy: 0 },
+        right: { dx: 1, dy: 0 }
+    };
+
+    const MAX_BROWSER_PROFILES = 2;
+    const PROFILES_STORAGE_KEY = "culebrita_player_profiles";
+    const PROFILE_STORAGE_KEY = "culebrita_player_profile";
+    const PLAYER_ID_KEY = "culebrita_player_id";
+
+    const engine = {
+        enabled: false,
+        cols: 20,
+        rows: 20,
+        diff: SNAKE_DIFFS.Normal,
+        snake: [],
+        prevSnake: [],
+        dir: { dx: 1, dy: 0 },
+        dirQueue: [],
+        food: { x: 14, y: 10 },
+        state: "Inicio", // Inicio | Jugando | Pausado | GameOver | Victoria
+        points: 0,
+        tickMs: 120,
+        inWallGrace: false,
+        record: 0,
+        recordAtStart: 0,
+        nuevoRecord: false,
+        recordCelebrated: false,
+        stormShown: false,
+        winterShown: false,
+        autumnShown: false,
+        phaseFreezeUntil: 0,
+        modalOpen: false
+    };
+
+    function engineContains(pt, ignoreTail = false) {
+        const limit = ignoreTail && engine.snake.length > 1
+            ? engine.snake.length - 1
+            : engine.snake.length;
+        for (let i = 0; i < limit; i++) {
+            if (engine.snake[i].x === pt.x && engine.snake[i].y === pt.y) return true;
+        }
+        return false;
+    }
+
+    function engineSpawnFood() {
+        const total = engine.cols * engine.rows;
+        if (engine.snake.length >= total) return false;
+
+        if (engine.snake.length < total * 0.75) {
+            for (let i = 0; i < 256; i++) {
+                const cand = {
+                    x: Math.floor(Math.random() * engine.cols),
+                    y: Math.floor(Math.random() * engine.rows)
+                };
+                if (!engineContains(cand, false)) {
+                    engine.food = cand;
+                    return true;
+                }
+            }
+        }
+
+        const free = [];
+        for (let y = 0; y < engine.rows; y++) {
+            for (let x = 0; x < engine.cols; x++) {
+                const p = { x, y };
+                if (!engineContains(p, false)) free.push(p);
+            }
+        }
+        if (free.length === 0) return false;
+        engine.food = free[Math.floor(Math.random() * free.length)];
+        return true;
+    }
+
+    function syncEngineSnapshot(ateFood = false, eatenPos = null, resetClock = false) {
+        const now = performance.now();
+        const prevSnap = currentSnapshot;
+        const nextCols = engine.cols;
+
+        currentSnapshot = {
+            cols: engine.cols,
+            rows: engine.rows,
+            prevSnake: engine.prevSnake.map(p => ({ x: p.x, y: p.y })),
+            snake: engine.snake.map(p => ({ x: p.x, y: p.y })),
+            food: { x: engine.food.x, y: engine.food.y },
+            dir: { dx: engine.dir.dx, dy: engine.dir.dy },
+            state: engine.state,
+            tickMs: engine.inWallGrace ? Math.max(engine.tickMs, 115) : engine.tickMs,
+            ateFood,
+            eatenPos
+        };
+
+        if (nextCols !== camTargetCols) {
+            if (nextCols > camTargetCols) {
+                const deltaShift = (nextCols - camTargetCols) / 2;
+                camFromCols = camCols;
+                camTargetCols = nextCols;
+                camFromShift = camShift + deltaShift;
+                camZoomStart = now;
+            } else {
+                camCols = nextCols;
+                camFromCols = nextCols;
+                camTargetCols = nextCols;
+                camShift = 0;
+                camFromShift = 0;
+            }
+        }
+
+        if (resetClock || !prevSnap || prevSnap.state !== "Jugando") {
+            tickStartTime = now;
+        }
+
+        if (ateFood && eatenPos && canvas) {
+            const dpr = window.devicePixelRatio || 1;
+            const boardSize = canvas.width / dpr;
+            const cell = boardSize / (camCols || nextCols);
+            spawnParticles(eatenPos.x - camShift, eatenPos.y - camShift, cell);
+        }
+    }
+
+    function notifyEngineHud(bannerText = null, bannerClass = null) {
+        if (!dotNetRef) return;
+        dotNetRef.invokeMethodAsync("OnSnakeClientHud", {
+            state: engine.state,
+            points: engine.points,
+            record: engine.record,
+            nuevoRecord: engine.nuevoRecord,
+            difficultyKey: engine.diff.key,
+            difficultyName: engine.diff.nombre,
+            bannerText,
+            bannerClass
+        }).catch(() => {});
+    }
+
+    function resetEngine(difficultyKey) {
+        if (difficultyKey && SNAKE_DIFFS[difficultyKey]) {
+            engine.diff = SNAKE_DIFFS[difficultyKey];
+        }
+        engine.cols = 20;
+        engine.rows = 20;
+        const cx = 10;
+        const cy = 10;
+        engine.snake = [{ x: cx, y: cy }, { x: cx - 1, y: cy }, { x: cx - 2, y: cy }];
+        engine.prevSnake = engine.snake.map(p => ({ x: p.x, y: p.y }));
+        engine.dir = { dx: 1, dy: 0 };
+        engine.dirQueue = [];
+        engine.points = 0;
+        engine.tickMs = engine.diff.initialMs;
+        engine.inWallGrace = false;
+        engine.state = "Inicio";
+        engine.recordAtStart = engine.record;
+        engine.nuevoRecord = false;
+        engine.recordCelebrated = false;
+        engine.stormShown = false;
+        engine.winterShown = false;
+        engine.autumnShown = false;
+        engine.phaseFreezeUntil = 0;
+        engineSpawnFood();
+        particles = [];
+
+        if (window.snakeAudio) {
+            window.snakeAudio.setAutumnMode?.(false);
+            window.snakeAudio.setWinterMode?.(false);
+            window.snakeAudio.setStormMode?.(false);
+            window.snakeAudio.setMusicMode?.("menu");
+        }
+
+        syncEngineSnapshot(false, null, true);
+        notifyEngineHud(null, null);
+    }
+
+    function expandEngineBoard(newW, newH, oldFood) {
+        if (newW <= engine.cols && newH <= engine.rows) return oldFood;
+        const ox = Math.floor((newW - engine.cols) / 2);
+        const oy = Math.floor((newH - engine.rows) / 2);
+        engine.cols = newW;
+        engine.rows = newH;
+        engine.snake = engine.snake.map(p => ({ x: p.x + ox, y: p.y + oy }));
+        engine.prevSnake = engine.prevSnake.map(p => ({ x: p.x + ox, y: p.y + oy }));
+        return oldFood ? { x: oldFood.x + ox, y: oldFood.y + oy } : null;
+    }
+
+    function stepEngine(now) {
+        if (engine.state !== "Jugando") return;
+
+        if (engine.phaseFreezeUntil > now) {
+            engine.prevSnake = engine.snake.map(p => ({ x: p.x, y: p.y }));
+            tickStartTime = now;
+            syncEngineSnapshot(false, null, true);
+            return;
+        }
+        engine.phaseFreezeUntil = 0;
+
+        if (engine.dirQueue.length > 0) {
+            engine.dir = engine.dirQueue.shift();
+        }
+
+        const nextHead = {
+            x: engine.snake[0].x + engine.dir.dx,
+            y: engine.snake[0].y + engine.dir.dy
+        };
+
+        const hitWall = nextHead.x < 0 || nextHead.x >= engine.cols || nextHead.y < 0 || nextHead.y >= engine.rows;
+        if (hitWall) {
+            if (!engine.inWallGrace) {
+                engine.inWallGrace = true;
+                engine.prevSnake = engine.snake.map(p => ({ x: p.x, y: p.y }));
+                syncEngineSnapshot(false, null, false);
+                return;
+            }
+            engine.state = "GameOver";
+            window.snakeAudio?.playGameOver?.();
+            window.snakeAudio?.setMusicMode?.("paused");
+            syncEngineSnapshot(false, null, true);
+            notifyEngineHud(null, null);
+            return;
+        }
+
+        engine.inWallGrace = false;
+        const ate = nextHead.x === engine.food.x && nextHead.y === engine.food.y;
+
+        if (engineContains(nextHead, !ate)) {
+            engine.state = "GameOver";
+            window.snakeAudio?.playGameOver?.();
+            window.snakeAudio?.setMusicMode?.("paused");
+            syncEngineSnapshot(false, null, true);
+            notifyEngineHud(null, null);
+            return;
+        }
+
+        engine.prevSnake = engine.snake.map(p => ({ x: p.x, y: p.y }));
+        engine.snake.unshift(nextHead);
+        if (!ate) engine.snake.pop();
+
+        let eatenPos = null;
+        let bannerText = null;
+        let bannerClass = null;
+
+        if (ate) {
+            engine.points++;
+            eatenPos = { x: engine.food.x, y: engine.food.y };
+
+            if (engine.points === 20) eatenPos = expandEngineBoard(26, 26, eatenPos);
+            else if (engine.points === 45) eatenPos = expandEngineBoard(32, 32, eatenPos);
+            else if (engine.points === 60) eatenPos = expandEngineBoard(38, 38, eatenPos);
+
+            if (engine.points === 45) {
+                engine.tickMs = Math.min(engine.diff.initialMs, engine.tickMs + 28);
+            } else if (engine.points >= 70) {
+                const extra = 2 + Math.floor((engine.points - 70) / 4);
+                const floorMs = Math.max(30, engine.diff.minMs - 20);
+                engine.tickMs = Math.max(floorMs, engine.tickMs - (engine.diff.accel + extra));
+            } else {
+                engine.tickMs = Math.max(engine.diff.minMs, engine.tickMs - engine.diff.accel);
+            }
+
+            if (!engineSpawnFood()) {
+                engine.state = "Victoria";
+            }
+
+            // Avisos climáticos por puntos
+            let phaseFreeze = false;
+            if (engine.points >= 70 && !engine.autumnShown) {
+                engine.stormShown = true;
+                engine.winterShown = true;
+                engine.autumnShown = true;
+                phaseFreeze = true;
+                bannerText = "Viento de otoño";
+                bannerClass = "autumn-warning-text";
+                window.snakeAudio?.setAutumnMode?.(true);
+            } else if (engine.points >= 45 && !engine.winterShown) {
+                engine.stormShown = true;
+                engine.winterShown = true;
+                phaseFreeze = true;
+                bannerText = "Relájate...";
+                bannerClass = "winter-warning-text";
+                window.snakeAudio?.setWinterMode?.(true);
+            } else if (engine.points >= 20 && !engine.stormShown) {
+                engine.stormShown = true;
+                phaseFreeze = true;
+                bannerText = "Ten cuidado";
+                bannerClass = "storm-warning-text";
+                window.snakeAudio?.setStormMode?.(true);
+            }
+
+            let superoAhora = false;
+            if (engine.points > engine.record) {
+                engine.record = engine.points;
+                engine.nuevoRecord = true;
+                try { localStorage.setItem("culebrita_record", String(engine.record)); } catch {}
+                if (engine.recordAtStart > 0 && !engine.recordCelebrated) {
+                    engine.recordCelebrated = true;
+                    superoAhora = true;
+                    bannerText = (phaseFreeze && bannerText) ? `${bannerText} • ¡Felicidades!` : "¡Felicidades!";
+                    bannerClass = phaseFreeze ? bannerClass : "record-warning-text";
+                    phaseFreeze = true;
+                }
+            }
+
+            if (phaseFreeze) {
+                engine.prevSnake = engine.snake.map(p => ({ x: p.x, y: p.y }));
+                engine.phaseFreezeUntil = now + 1800;
+            }
+
+            if (engine.state === "Victoria") {
+                window.snakeAudio?.playVictory?.();
+                window.snakeAudio?.setMusicMode?.("menu");
+            } else if (superoAhora) {
+                window.snakeAudio?.playNewRecord?.();
+            } else {
+                window.snakeAudio?.playEat?.(engine.points);
+            }
+
+            syncEngineSnapshot(true, eatenPos, false);
+            notifyEngineHud(bannerText, bannerClass);
+        } else {
+            syncEngineSnapshot(false, null, false);
+        }
+    }
+
+    function enqueueEngineDirection(dirName) {
+        if (!engine.enabled || engine.modalOpen) return;
+        const nextDir = DIRS[dirName];
+        if (!nextDir) return;
+
+        if (engine.state === "Inicio") {
+            if (nextDir.dx === -engine.dir.dx && nextDir.dy === -engine.dir.dy) return;
+            engine.dirQueue.push(nextDir);
+            engine.state = "Jugando";
+            window.snakeAudio?.playTurn?.();
+            window.snakeAudio?.setMusicMode?.("playing");
+            const now = performance.now();
+            tickStartTime = now;
+            stepEngine(now);
+            notifyEngineHud(null, null);
+            return;
+        }
+
+        if (engine.state !== "Jugando") return;
+        const last = engine.dirQueue.length > 0 ? engine.dirQueue[engine.dirQueue.length - 1] : engine.dir;
+        if ((nextDir.dx === last.dx && nextDir.dy === last.dy) || (nextDir.dx === -last.dx && nextDir.dy === -last.dy)) {
+            return;
+        }
+        if (engine.dirQueue.length >= 3) return;
+        engine.dirQueue.push(nextDir);
+        window.snakeAudio?.playTurn?.();
+    }
+
+    function startEngineMatch() {
+        if (!engine.enabled || engine.state !== "Inicio") return;
+        engine.prevSnake = engine.snake.map(p => ({ x: p.x, y: p.y }));
+        engine.state = "Jugando";
+        window.snakeAudio?.setMusicMode?.("playing");
+        const now = performance.now();
+        tickStartTime = now;
+        stepEngine(now);
+        notifyEngineHud(null, null);
+    }
+
+    function toggleEnginePause() {
+        if (!engine.enabled) return;
+        if (engine.state === "Jugando") {
+            engine.prevSnake = engine.snake.map(p => ({ x: p.x, y: p.y }));
+            engine.state = "Pausado";
+            window.snakeAudio?.playPause?.(true);
+            window.snakeAudio?.setMusicMode?.("paused");
+            syncEngineSnapshot(false, null, true);
+            notifyEngineHud(null, null);
+        } else if (engine.state === "Pausado") {
+            engine.prevSnake = engine.snake.map(p => ({ x: p.x, y: p.y }));
+            engine.state = "Jugando";
+            window.snakeAudio?.playPause?.(false);
+            window.snakeAudio?.setMusicMode?.("playing");
+            const now = performance.now();
+            tickStartTime = now;
+            stepEngine(now);
+            notifyEngineHud(null, null);
+        }
+    }
+
+    function readBrowserProfilesRaw() {
+        try {
+            const raw = localStorage.getItem(PROFILES_STORAGE_KEY);
+            const parsed = raw ? JSON.parse(raw) : [];
+            if (Array.isArray(parsed)) {
+                return parsed.filter(p => p && typeof p.id === "string" && p.id.length > 0).slice(0, MAX_BROWSER_PROFILES);
+            }
+        } catch {}
+        return [];
+    }
+
+    function writeBrowserProfilesRaw(list) {
+        try {
+            localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(list.slice(0, MAX_BROWSER_PROFILES)));
+        } catch {}
+    }
+
+    function migrateLegacyProfileToArray() {
+        let list = readBrowserProfilesRaw();
+        try {
+            const singleRaw = localStorage.getItem(PROFILE_STORAGE_KEY);
+            if (singleRaw) {
+                const single = JSON.parse(singleRaw);
+                if (single && single.id && !list.some(p => p.id === single.id) && list.length < MAX_BROWSER_PROFILES) {
+                    list.push({ id: single.id, nombre: single.nombre || "Jugador", fotoDataUrl: single.fotoDataUrl || null });
+                    writeBrowserProfilesRaw(list);
+                }
+            }
+        } catch {}
+        return list;
+    }
+
     let keyDownHandler = null;
     let touchStartHandler = null;
     let touchMoveHandler = null;
@@ -361,6 +783,21 @@
     }
 
     function renderFrame(now) {
+        if (engine.enabled && engine.state === "Jugando") {
+            if (engine.phaseFreezeUntil > now) {
+                tickStartTime = now;
+            } else {
+                const stepDelay = engine.inWallGrace ? Math.max(engine.tickMs, 115) : engine.tickMs;
+                if (now - tickStartTime > stepDelay * 4) {
+                    tickStartTime = now - stepDelay;
+                }
+                if (now - tickStartTime >= stepDelay) {
+                    tickStartTime += stepDelay;
+                    stepEngine(now);
+                }
+            }
+        }
+
         if (ctx && canvas && currentSnapshot) {
             const dpr = window.devicePixelRatio || 1;
             const boardSize = canvas.width / dpr;
@@ -447,17 +884,32 @@
                     if (document.activeElement?.tagName === "BUTTON") {
                         document.activeElement.blur();
                     }
-                    dotNetRef?.invokeMethodAsync("OnSpacePressed");
+                    if (engine.enabled) {
+                        if (engine.modalOpen) return;
+                        if (engine.state === "Inicio") startEngineMatch();
+                        else if (engine.state === "Jugando" || engine.state === "Pausado") toggleEnginePause();
+                        else if (engine.state === "GameOver" || engine.state === "Victoria") resetEngine();
+                    } else {
+                        dotNetRef?.invokeMethodAsync("OnSpacePressed");
+                    }
                     return;
             }
 
             if (dir) {
                 e.preventDefault();
-                dotNetRef?.invokeMethodAsync("OnDirectionInput", dir);
-            } else if (currentSnapshot?.state === "Inicio" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+                if (engine.enabled) {
+                    enqueueEngineDirection(dir);
+                } else {
+                    dotNetRef?.invokeMethodAsync("OnDirectionInput", dir);
+                }
+            } else if ((engine.enabled ? engine.state : currentSnapshot?.state) === "Inicio" && !e.metaKey && !e.ctrlKey && !e.altKey) {
                 // Cualquier otra tecla inicia la partida desde la pantalla inicial
                 if (e.key.length === 1 || e.key === "Enter") {
-                    dotNetRef?.invokeMethodAsync("OnAnyStartKey");
+                    if (engine.enabled) {
+                        if (!engine.modalOpen) startEngineMatch();
+                    } else {
+                        dotNetRef?.invokeMethodAsync("OnAnyStartKey");
+                    }
                 }
             }
         };
@@ -486,7 +938,11 @@
                 ? (dx > 0 ? "right" : "left")
                 : (dy > 0 ? "down" : "up");
 
-            dotNetRef?.invokeMethodAsync("OnDirectionInput", dir);
+            if (engine.enabled) {
+                enqueueEngineDirection(dir);
+            } else {
+                dotNetRef?.invokeMethodAsync("OnDirectionInput", dir);
+            }
         };
 
         touchEndHandler = () => {
@@ -525,6 +981,35 @@
 
             bindInputListeners();
             rafId = requestAnimationFrame(renderFrame);
+        },
+
+        initLocal(canvasElement, wrapperElement, netRef, difficultyKey = "Normal", initialRecord = 0) {
+            this.init(canvasElement, wrapperElement, netRef);
+            engine.enabled = true;
+            engine.modalOpen = false;
+            engine.record = Math.max(0, Number(initialRecord) || 0);
+            resetEngine(difficultyKey);
+        },
+
+        startLocalMatch() {
+            startEngineMatch();
+        },
+
+        toggleLocalPause() {
+            toggleEnginePause();
+        },
+
+        resetLocal(difficultyKey) {
+            resetEngine(difficultyKey);
+        },
+
+        setLocalRecord(record, force = false) {
+            const val = Math.max(0, Number(record) || 0);
+            if (force || val > engine.record) engine.record = val;
+        },
+
+        setModalOpen(isOpen) {
+            engine.modalOpen = !!isOpen;
         },
 
         updateState(snapshot) {
@@ -587,19 +1072,74 @@
         },
 
         getOrCreatePlayerId() {
-            const key = "culebrita_player_id";
             try {
-                let id = localStorage.getItem(key);
+                let id = localStorage.getItem(PLAYER_ID_KEY);
                 if (!id) {
-                    id = (typeof crypto !== "undefined" && crypto.randomUUID)
-                        ? crypto.randomUUID()
-                        : `p_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-                    localStorage.setItem(key, id);
+                    const list = migrateLegacyProfileToArray();
+                    if (list.length > 0) {
+                        id = list[0].id;
+                    } else {
+                        id = (typeof crypto !== "undefined" && crypto.randomUUID)
+                            ? crypto.randomUUID()
+                            : `p_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+                    }
+                    localStorage.setItem(PLAYER_ID_KEY, id);
                 }
                 return id;
             } catch {
                 return `tmp_${Date.now()}`;
             }
+        },
+
+        getBrowserProfiles() {
+            return migrateLegacyProfileToArray();
+        },
+
+        saveBrowserProfile(profile) {
+            if (!profile || !profile.id) return [];
+            const list = migrateLegacyProfileToArray();
+            const clean = {
+                id: String(profile.id),
+                nombre: String(profile.nombre || "Jugador"),
+                fotoDataUrl: profile.fotoDataUrl || null
+            };
+            const idx = list.findIndex(p => p.id === clean.id);
+            if (idx >= 0) {
+                list[idx] = clean;
+            } else if (list.length < MAX_BROWSER_PROFILES) {
+                list.push(clean);
+            } else {
+                return list;
+            }
+            writeBrowserProfilesRaw(list);
+            try {
+                localStorage.setItem(PLAYER_ID_KEY, clean.id);
+                localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(clean));
+            } catch {}
+            return list;
+        },
+
+        setActivePlayerId(id) {
+            if (!id) return null;
+            const list = migrateLegacyProfileToArray();
+            const cleanId = String(id);
+            try {
+                localStorage.setItem(PLAYER_ID_KEY, cleanId);
+                const found = list.find(p => p.id === cleanId);
+                if (found) {
+                    localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(found));
+                }
+            } catch {}
+            return cleanId;
+        },
+
+        createSecondPlayerId() {
+            const list = migrateLegacyProfileToArray();
+            if (list.length >= MAX_BROWSER_PROFILES) return null;
+            const newId = (typeof crypto !== "undefined" && crypto.randomUUID)
+                ? crypto.randomUUID()
+                : `p_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+            return newId;
         },
 
         scrollIntoView(element) {
@@ -669,6 +1209,7 @@
             touchStartHandler = null;
             touchMoveHandler = null;
             touchEndHandler = null;
+            engine.enabled = false;
             dotNetRef = null;
         }
     };
