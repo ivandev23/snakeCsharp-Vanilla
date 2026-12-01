@@ -458,3 +458,94 @@
         animation: none !important;
     }
 }
+
+/* ===== Multijugador online ===== */
+.online-help,
+.online-status,
+.online-msg {
+    margin: 0;
+    font-size: 0.82rem;
+    line-height: 1.4;
+    color: var(--text-secondary);
+}
+
+.online-status.ok {
+    color: var(--accent-strong);
+}
+
+.online-msg {
+    padding: 0.45rem 0.6rem;
+    border: 2px solid rgba(250, 204, 21, 0.4);
+    border-radius: 4px;
+    background: rgba(250, 204, 21, 0.1);
+    color: var(--text-primary);
+}
+
+.online-join {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.45rem;
+}
+
+.online-code-input {
+    min-width: 0;
+    padding: 0.55rem 0.7rem;
+    border: 2px solid var(--pixel-border-strong);
+    border-radius: 4px;
+    background: var(--bg-card-subtle);
+    color: var(--text-primary);
+    font-family: "Press Start 2P", monospace;
+    font-size: 0.85rem;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    box-shadow: inset 0 2px 0 var(--pixel-shadow);
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+.online-code-input::placeholder {
+    color: var(--text-secondary);
+    opacity: 0.6;
+    letter-spacing: 0.12em;
+}
+
+.online-code-input:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
+.room-code-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    column-gap: 0.6rem;
+    padding: 0.6rem 0.75rem;
+    border: 2px solid var(--accent);
+    border-radius: 4px;
+    background: rgba(16, 185, 129, 0.1);
+    box-shadow: 3px 3px 0 var(--pixel-shadow);
+}
+
+.room-code-label {
+    grid-column: 1;
+    font-family: "Silkscreen", monospace;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
+.room-code {
+    grid-column: 1;
+    font-family: "Press Start 2P", monospace;
+    font-size: 1.25rem;
+    letter-spacing: 0.2em;
+    color: var(--accent-strong);
+    user-select: all;
+    -webkit-user-select: all;
+}
+
+.room-code-card .pill-btn {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+}

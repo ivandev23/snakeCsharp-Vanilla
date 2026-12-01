@@ -140,21 +140,36 @@
                     <span class="mono-val highlight">@_hud.P2Points</span>
                 </div>
             </div>
-            <div class="tennis-canvas-frame @(_modo == "cpu" ? "cursor-aim" : "")">
+            <div class="tennis-canvas-frame @(_modo != "pvp" ? "cursor-aim" : "")">
                 <canvas class="tennis-canvas" @ref="_canvasRef"></canvas>
 
                 @if (_hud.Phase == "idle")
                 {
                     <div class="tennis-overlay">
                         <div class="overlay-card">
-                            <span class="overlay-badge">Arcade 16-Bit • Pixel Art</span>
-                            <h1 class="overlay-title">Torneo Pixel Tennis</h1>
-                            <p class="overlay-subtitle">
-                                Muévete con <strong>WASD / Flechas</strong>. Apunta en la cancha rival con el <strong>cursor</strong> y haz <strong>Clic Izq.</strong> (o <strong>Espacio</strong>) para lanzar y golpear, o <strong>Clic Der. / Shift</strong> para un Smash.
-                            </p>
-                            <button type="button" class="btn-primary" @onclick="EmpezarPartido">
-                                Empezar partido
-                            </button>
+                            @if (_modo == "online")
+                            {
+                                <span class="overlay-badge">Multijugador online</span>
+                                <h1 class="overlay-title">Pixel Tennis Online</h1>
+                                <p class="overlay-subtitle">@EstadoOnlineTexto</p>
+                                @if (PuedeEmpezar)
+                                {
+                                    <button type="button" class="btn-primary" @onclick="EmpezarPartido">
+                                        Empezar partido
+                                    </button>
+                                }
+                            }
+                            else
+                            {
+                                <span class="overlay-badge">Arcade 16-Bit • Pixel Art</span>
+                                <h1 class="overlay-title">Torneo Pixel Tennis</h1>
+                                <p class="overlay-subtitle">
+                                    Muévete con <strong>WASD / Flechas</strong>. Apunta en la cancha rival con el <strong>cursor</strong> y haz <strong>Clic Izq.</strong> (o <strong>Espacio</strong>) para lanzar y golpear, o <strong>Clic Der. / Shift</strong> para un Smash.
+                                </p>
+                                <button type="button" class="btn-primary" @onclick="EmpezarPartido">
+                                    Empezar partido
+                                </button>
+                            }
                         </div>
                     </div>
                 }
@@ -164,7 +179,7 @@
                         <div class="overlay-card">
                             <span class="overlay-badge gold">★ Fin del Set ★</span>
                             <h2 class="overlay-title">
-                                @(_hud.Winner == 1 ? $"¡Victoria para {_nombreMostrar}!" : (_modo == "pvp" ? "¡Victoria para P2!" : "¡Ganó la CPU!"))
+                                @(_hud.Winner == 1 ? $"¡Victoria para {_nombreMostrar}!" : _modo switch { "pvp" => "¡Victoria para P2!", "online" => $"¡Victoria para {_enemigoNombre}!", _ => "¡Ganó la CPU!" })
                             </h2>
                             <p class="overlay-subtitle inline-icon-label">
                                 <span>Resultado final: @_hud.P1Games - @_hud.P2Games en juegos •</span>
@@ -190,9 +205,16 @@
                                     <span class="timer-saved-note">@_tiempoRegistradoMsg</span>
                                 }
                             }
-                            <button type="button" class="btn-primary" @onclick="EmpezarPartido">
-                                Revancha
-                            </button>
+                            @if (PuedeEmpezar)
+                            {
+                                <button type="button" class="btn-primary" @onclick="EmpezarPartido">
+                                    Revancha
+                                </button>
+                            }
+                            else if (_modo == "online")
+                            {
+                                <span class="timer-saved-note">@EstadoOnlineTexto</span>
+                            }
                         </div>
                     </div>
                 }
@@ -205,7 +227,7 @@
                         <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <use href="@($"{Assets["icons.svg"]}#tennis")" />
                         </svg>
-                        <span><strong>Saque P@_hud.Server:</strong> @(_hud.Server == 1 && _modo == "cpu" ? "Apunta con el cursor y haz Clic o pulsa Espacio para lanzar." : $"Pulsa {(_hud.Server == 1 ? "Espacio / Z" : "Enter")} para lanzar la pelota.")</span>
+                        <span><strong>Saque P@_hud.Server:</strong> @(_hud.Server == 1 && _modo != "pvp" ? "Apunta con el cursor y haz Clic o pulsa Espacio para lanzar." : $"Pulsa {(_hud.Server == 1 ? "Espacio / Z" : "Enter")} para lanzar la pelota.")</span>
                     </span>
                 }
                 else if (_hud.Phase == "serve_toss" && (_hud.Server == 1 || _modo == "pvp"))
@@ -214,12 +236,12 @@
                         <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <use href="@($"{Assets["icons.svg"]}#bolt")" />
                         </svg>
-                        <span>¡Ahora! @(_hud.Server == 1 && _modo == "cpu" ? "Haz Clic o pulsa Espacio / Shift para sacar hacia la mira." : $"Pulsa {(_hud.Server == 1 ? "Espacio / Z / Shift" : "Enter")} para golpear el saque.")</span>
+                        <span>¡Ahora! @(_hud.Server == 1 && _modo != "pvp" ? "Haz Clic o pulsa Espacio / Shift para sacar hacia la mira." : $"Pulsa {(_hud.Server == 1 ? "Espacio / Z / Shift" : "Enter")} para golpear el saque.")</span>
                     </span>
                 }
                 else if (_hud.Phase == "rally")
                 {
-                    <span>Peloteo actual: <strong>@_hud.RallyHits</strong> golpes • @(_modo == "cpu" ? "Mueve el cursor sobre la cancha rival para elegir dónde cae tu tiro." : "Usa ↑/↓ para tiro profundo o dejada.")</span>
+                    <span>Peloteo actual: <strong>@_hud.RallyHits</strong> golpes • @(_modo != "pvp" ? "Mueve el cursor sobre la cancha rival para elegir dónde cae tu tiro." : "Usa ↑/↓ para tiro profundo o dejada.")</span>
                 }
                 else
                 {
@@ -271,15 +293,77 @@
         <aside class="tennis-side-panel">
             <div class="panel-section">
                 <span class="section-label">Modo de juego</span>
-                <div class="pill-grid two">
+                <div class="pill-grid three">
                     <button type="button" class="pill-btn @(_modo == "cpu" ? "active" : "")" @onclick='() => CambiarModo("cpu")'>
                         1P vs CPU
                     </button>
                     <button type="button" class="pill-btn @(_modo == "pvp" ? "active" : "")" @onclick='() => CambiarModo("pvp")'>
                         2P Local
                     </button>
+                    <button type="button" class="pill-btn @(_modo == "online" ? "active" : "")" @onclick='() => CambiarModo("online")'>
+                        Online
+                    </button>
                 </div>
             </div>
+
+            @if (_modo == "online")
+            {
+                <div class="panel-section online-panel">
+                    <span class="section-label">Sala online</span>
+                    @if (_rolOnline is null)
+                    {
+                        <p class="online-help">
+                            @if (_jugadorActual is not null)
+                            {
+                                <span>Juegas como <strong>@_jugadorActual.Nombre</strong>.</span>
+                            }
+                            else
+                            {
+                                <span>Sin perfil saldrás como «Anfitrión» o «Invitado» (entra al ranking para usar tu nombre).</span>
+                            }
+                            Crea una sala y pásale el código a tu rival, o escribe el código que te pasaron.
+                        </p>
+                        <button type="button" class="btn-primary full-width" disabled="@_onlineOcupado" @onclick="CrearSalaAsync">
+                            Crear sala
+                        </button>
+                        <div class="online-join">
+                            <input class="online-code-input"
+                                   maxlength="5"
+                                   placeholder="CÓDIGO"
+                                   autocomplete="off"
+                                   spellcheck="false"
+                                   aria-label="Código de sala"
+                                   @bind="_codigoUnirse"
+                                   @bind:event="oninput"
+                                   @onkeydown="AlTeclearCodigoAsync" />
+                            <button type="button"
+                                    class="btn-secondary"
+                                    disabled="@(_onlineOcupado || string.IsNullOrWhiteSpace(_codigoUnirse))"
+                                    @onclick="UnirseSalaAsync">
+                                Unirse
+                            </button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="room-code-card">
+                            <span class="room-code-label">@(_rolOnline == "host" ? "Código de tu sala" : "Sala")</span>
+                            <span class="room-code">@_codigoSala</span>
+                            <button type="button" class="pill-btn" @onclick="CopiarCodigoAsync">
+                                @(_codigoCopiado ? "¡Copiado!" : "Copiar")
+                            </button>
+                        </div>
+                        <p class="online-status @(_rivalConectado ? "ok" : "waiting")">@EstadoOnlineTexto</p>
+                        <button type="button" class="btn-secondary full-width" @onclick="SalirSalaAsync">
+                            Salir de la sala
+                        </button>
+                    }
+                    @if (_onlineMensaje is not null)
+                    {
+                        <p class="online-msg">@_onlineMensaje</p>
+                    }
+                </div>
+            }
 
             @if (_modo == "cpu")
             {
@@ -293,6 +377,15 @@
                 </div>
             }
 
+            @if (_rolOnline == "guest")
+            {
+                <div class="panel-section">
+                    <span class="section-label">Pista y ambiente</span>
+                    <p class="online-help">La superficie, el ambiente y la duración los elige el anfitrión.</p>
+                </div>
+            }
+            else
+            {
             <div class="panel-section">
                 <span class="section-label">Superficie de pista</span>
                 <div class="pill-grid three">
@@ -333,18 +426,19 @@
                     <button type="button" class="pill-btn @(_juegosMeta == 6 ? "active" : "")" @onclick="() => CambiarJuegos(6)">6 Juegos</button>
                 </div>
             </div>
+            }
 
             <div class="panel-section">
-                <button type="button" class="btn-primary full-width" @onclick="EmpezarPartido">
-                    @(_hud.Phase == "idle" ? "Empezar partido" : "Reiniciar partido")
+                <button type="button" class="btn-primary full-width" disabled="@(!PuedeEmpezar)" @onclick="EmpezarPartido">
+                    @TextoBotonPartido
                 </button>
             </div>
 
             <div class="controls-card">
                 <span class="section-label">Controles</span>
                 <ul class="controls-list">
-                    <li><strong>P1 Mover:</strong> @(_modo == "cpu" ? "WASD o Flechas" : "W A S D")</li>
-                    @if (_modo == "cpu")
+                    <li><strong>@(_modo == "pvp" ? "P1 Mover:" : "Mover:")</strong> @(_modo != "pvp" ? "WASD o Flechas" : "W A S D")</li>
+                    @if (_modo != "pvp")
                     {
                         <li><strong>Apuntar tiro:</strong> Cursor sobre la cancha rival</li>
                         <li><strong>Golpear / Sacar:</strong> Clic Izq., Espacio o Z</li>
@@ -416,6 +510,48 @@
     private sealed record PerfilLocalCache(string Id, string Nombre, string? FotoDataUrl);
 
     private TennisHudState _hud = new();
+
+    // Online
+    private string? _rolOnline;          // null | "host" | "guest"
+    private string? _codigoSala;
+    private string? _codigoUnirse;
+    private string? _rivalNombre;
+    private bool _rivalConectado;
+    private bool _onlineOcupado;
+    private bool _codigoCopiado;
+    private string? _onlineMensaje;
+
+    // Sin perfil del ranking se usa un nombre genérico según el rol
+    private string NombreOnlineCon(string porDefecto) =>
+        string.IsNullOrWhiteSpace(_jugadorActual?.Nombre) ? porDefecto : _jugadorActual.Nombre;
+
+    private string NombreOnline => NombreOnlineCon(_rolOnline == "guest" ? "Invitado" : "Anfitrión");
+
+    private bool PuedeEmpezar => _modo != "online" || (_rolOnline == "host" && _rivalConectado);
+
+    private string TextoBotonPartido =>
+        _modo == "online" && !PuedeEmpezar
+            ? (_rolOnline == "guest" ? "El anfitrión inicia el partido" : _rolOnline == "host" ? "Esperando rival…" : "Crea o únete a una sala")
+            : (_hud.Phase == "idle" ? "Empezar partido" : "Reiniciar partido");
+
+    private string EstadoOnlineTexto => _rolOnline switch
+    {
+        "host" when !_rivalConectado => $"Esperando a que tu rival entre con el código {_codigoSala}…",
+        "host" when _hud.Phase is "idle" or "gameover" => $"¡{_rivalNombre} está en la sala! Dale a «Empezar partido».",
+        "host" => $"Jugando contra {_rivalNombre}.",
+        "guest" when _hud.Phase == "idle" => $"Estás en la sala de {_rivalNombre}. Esperando a que empiece el partido…",
+        "guest" when _hud.Phase == "gameover" => $"Esperando a que {_rivalNombre} pida la revancha…",
+        "guest" => $"Jugando contra {_rivalNombre}.",
+        _ => "Crea una sala o únete con un código desde el panel de la derecha."
+    };
+
+    public sealed class RespuestaUnionJs
+    {
+        public bool Ok { get; set; }
+        public string? Error { get; set; }
+        public string? Codigo { get; set; }
+        public string? RivalNombre { get; set; }
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -501,8 +637,15 @@
             _nombreJugador = _jugadorActual.Nombre;
             _nombreMostrar = _jugadorActual.Nombre;
         }
-        _enemigoNombre = _modo == "pvp" ? "P2 (Local)" : "CPU";
+        _enemigoNombre = NombreRival();
     }
+
+    private string NombreRival() => _modo switch
+    {
+        "pvp" => "P2 (Local)",
+        "online" => _rivalNombre ?? "Rival",
+        _ => "CPU"
+    };
 
     private async Task EmpezarPartido()
     {
@@ -513,9 +656,148 @@
 
     private async Task CambiarModo(string modo)
     {
+        if (modo == _modo) return;
+        var veniaDeOnline = _modo == "online";
         _modo = modo;
-        _enemigoNombre = modo == "pvp" ? "P2 (Local)" : "CPU";
+        _onlineMensaje = null;
+
+        if (veniaDeOnline && _rolOnline is not null)
+            await SalirSalaAsync();
+
+        _enemigoNombre = NombreRival();
         await JS.InvokeVoidAsync("tennisGame.updateConfig", CrearConfig());
+
+        // Al entrar o salir de online se corta el partido en curso
+        if (veniaDeOnline || modo == "online")
+            await JS.InvokeVoidAsync("tennisGame.resetIdle");
+    }
+
+    private async Task CrearSalaAsync()
+    {
+        if (_onlineOcupado) return;
+        _onlineOcupado = true;
+        _onlineMensaje = null;
+        try
+        {
+            var codigo = await JS.InvokeAsync<string>("tennisGame.onlineCreate", NombreOnlineCon("Anfitrión"));
+            _rolOnline = "host";
+            _codigoSala = codigo;
+            _rivalNombre = null;
+            _rivalConectado = false;
+            _codigoCopiado = false;
+            _enemigoNombre = NombreRival();
+        }
+        catch (JSException)
+        {
+            _onlineMensaje = "No se pudo crear la sala. Revisa tu conexión e inténtalo de nuevo.";
+        }
+        finally
+        {
+            _onlineOcupado = false;
+        }
+    }
+
+    private async Task UnirseSalaAsync()
+    {
+        if (_onlineOcupado || string.IsNullOrWhiteSpace(_codigoUnirse)) return;
+        _onlineOcupado = true;
+        _onlineMensaje = null;
+        try
+        {
+            var res = await JS.InvokeAsync<RespuestaUnionJs>("tennisGame.onlineJoin", _codigoUnirse.Trim(), NombreOnlineCon("Invitado"));
+            if (res.Ok)
+            {
+                _rolOnline = "guest";
+                _codigoSala = res.Codigo;
+                _rivalNombre = res.RivalNombre;
+                _rivalConectado = true;
+                _codigoUnirse = null;
+                _enemigoNombre = NombreRival();
+            }
+            else
+            {
+                _onlineMensaje = res.Error ?? "No se pudo entrar a la sala.";
+            }
+        }
+        catch (JSException)
+        {
+            _onlineMensaje = "No se pudo conectar con el servidor.";
+        }
+        finally
+        {
+            _onlineOcupado = false;
+        }
+    }
+
+    private async Task AlTeclearCodigoAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+            await UnirseSalaAsync();
+    }
+
+    private async Task SalirSalaAsync()
+    {
+        LimpiarSalaOnline();
+        try
+        {
+            await JS.InvokeVoidAsync("tennisGame.onlineLeave");
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private void LimpiarSalaOnline()
+    {
+        _rolOnline = null;
+        _codigoSala = null;
+        _rivalNombre = null;
+        _rivalConectado = false;
+        _codigoCopiado = false;
+        _enemigoNombre = NombreRival();
+    }
+
+    private async Task CopiarCodigoAsync()
+    {
+        if (string.IsNullOrEmpty(_codigoSala)) return;
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", _codigoSala);
+            _codigoCopiado = true;
+        }
+        catch (JSException)
+        {
+            _onlineMensaje = "No se pudo copiar: el código es " + _codigoSala;
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnOnlineEvent(string tipo, string? dato)
+    {
+        switch (tipo)
+        {
+            case "rival_unido":
+                _rivalNombre = string.IsNullOrWhiteSpace(dato) ? "Rival" : dato;
+                _rivalConectado = true;
+                _onlineMensaje = null;
+                break;
+            case "rival_salio":
+                _rivalNombre = null;
+                _rivalConectado = false;
+                _onlineMensaje = "Tu rival salió de la sala. El código sigue activo para que entre otra persona.";
+                break;
+            case "anfitrion_salio":
+                LimpiarSalaOnline();
+                _onlineMensaje = "El anfitrión cerró la sala.";
+                break;
+            case "desconectado":
+                LimpiarSalaOnline();
+                _onlineMensaje = "Se perdió la conexión con el servidor. La sala se cerró.";
+                break;
+        }
+
+        _enemigoNombre = NombreRival();
+        await InvokeAsync(StateHasChanged);
     }
 
     private async Task CambiarDificultad(string diff)
@@ -563,7 +845,8 @@
     {
         if (_hud.Phase == "idle")
         {
-            await EmpezarPartido();
+            if (PuedeEmpezar)
+                await EmpezarPartido();
             return;
         }
         await JS.InvokeVoidAsync("tennisGame.triggerTouchSwing", isSmash);

@@ -1,4 +1,5 @@
 using Culebrita.Web.Components;
+using Culebrita.Web.Hubs;
 using Culebrita.Web.Services;
 using Microsoft.AspNetCore.HttpOverrides;
 
@@ -20,6 +21,7 @@ builder.Services.AddSignalR(options =>
     options.MaximumReceiveMessageSize = 256 * 1024;
 });
 builder.Services.AddSingleton<RankingService>();
+builder.Services.AddSingleton<SalaTenisService>();
 
 var app = builder.Build();
 
@@ -54,6 +56,7 @@ app.UseAntiforgery();
 app.MapGet("/health", () => Results.Ok("ok"));
 
 app.MapStaticAssets();
+app.MapHub<TenisHub>("/hubs/tenis");
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
