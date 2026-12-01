@@ -14,6 +14,18 @@ public sealed class JugadorRanking
     public DateTimeOffset UltimaActualizacion { get; set; }
 }
 
+public sealed class JugadorRankingTenis
+{
+    public required string Id { get; init; }
+    public required string Nombre { get; set; }
+    public string? FotoDataUrl { get; set; }
+    public int MejorTiempoMs { get; set; }
+    public string DificultadMejorTiempo { get; set; } = "Normal";
+    public int JuegosMeta { get; set; } = 3;
+    public DateTimeOffset FechaRegistro { get; init; }
+    public DateTimeOffset UltimaActualizacion { get; set; }
+}
+
 /// <summary>
 /// Administra el ranking global en Postgres (Neon vía DATABASE_URL) o en archivo JSON local como respaldo.
 /// </summary>
@@ -30,12 +42,16 @@ public sealed class RankingService : IAsyncDisposable
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly NpgsqlDataSource? _dataSource;
     private readonly string _archivoDatos;
+    private readonly string _archivoDatosTenis;
     private readonly List<JugadorRanking> _jugadores = [];
+    private readonly List<JugadorRankingTenis> _jugadoresTenis = [];
 
     private bool _esquemaInicializado;
     private bool _archivoCargado;
+    private bool _archivoTenisCargado;
 
     public event Action? RankingActualizado;
+    public event Action? RankingTenisActualizado;
 
     public bool UsaPostgres => _dataSource is not null;
 
@@ -59,6 +75,9 @@ public sealed class RankingService : IAsyncDisposable
         _archivoDatos = !string.IsNullOrWhiteSpace(rutaConfigurada)
             ? rutaConfigurada
             : Path.Combine(AppContext.BaseDirectory, "data", "ranking.json");
+
+        var dirTenis = Path.GetDirectoryName(_archivoDatos) ?? Path.Combine(AppContext.BaseDirectory, "data");
+        _archivoDatosTenis = Path.Combine(dirTenis, "ranking-tenis.json");
     }
 
     public async Task<IReadOnlyList<JugadorRanking>> ObtenerRankingAsync()
@@ -270,11 +289,28 @@ public sealed class RankingService : IAsyncDisposable
                 return (false, "No se encontró el perfil en el ranking.", null);
 
             var actualizado = LeerJugador(reader);
+
+            await using (var cmdTenis = conn.CreateCommand())
+            {
+                cmdTenis.CommandText = """
+                    UPDATE tenis_ranking
+                    SET nombre = @nombre,
+                        foto_data_url = @foto
+                    WHERE id = @id;
+                    """;
+                cmdTenis.Parameters.AddWithValue("id", playerId);
+                cmdTenis.Parameters.AddWithValue("nombre", nombreLimpio);
+                cmdTenis.Parameters.AddWithValue("foto", (object?)fotoValidada ?? DBNull.Value);
+                if (await cmdTenis.ExecuteNonQueryAsync() > 0)
+                    RankingTenisActualizado?.Invoke();
+            }
+
             RankingActualizado?.Invoke();
             return (true, null, actualizado);
         }
 
         JugadorRanking? editado;
+        bool huboCambioTenis = false;
         await _lock.WaitAsync();
         try
         {
@@ -286,6 +322,17 @@ public sealed class RankingService : IAsyncDisposable
             jugador.Nombre = nombreLimpio;
             jugador.FotoDataUrl = fotoValidada;
             await GuardarJsonAsync();
+
+            await AsegurarCargadoTenisJsonAsync();
+            var jugadorTenis = _jugadoresTenis.FirstOrDefault(j => j.Id == playerId);
+            if (jugadorTenis is not null)
+            {
+                jugadorTenis.Nombre = nombreLimpio;
+                jugadorTenis.FotoDataUrl = fotoValidada;
+                await GuardarTenisJsonAsync();
+                huboCambioTenis = true;
+            }
+
             editado = Clonar(jugador);
         }
         finally
@@ -294,6 +341,8 @@ public sealed class RankingService : IAsyncDisposable
         }
 
         RankingActualizado?.Invoke();
+        if (huboCambioTenis)
+            RankingTenisActualizado?.Invoke();
         return (true, null, editado);
     }
 
@@ -355,6 +404,167 @@ public sealed class RankingService : IAsyncDisposable
             RankingActualizado?.Invoke();
     }
 
+    public async Task<IReadOnlyList<JugadorRankingTenis>> ObtenerRankingTenisAsync()
+    {
+        if (_dataSource is not null)
+        {
+            await AsegurarEsquemaPostgresAsync();
+            await using var conn = await _dataSource.OpenConnectionAsync();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                SELECT id, nombre, foto_data_url, mejor_tiempo_ms, dificultad_mejor_tiempo, juegos_meta, fecha_registro, ultima_actualizacion
+                FROM tenis_ranking
+                ORDER BY mejor_tiempo_ms ASC, ultima_actualizacion ASC, LOWER(nombre) ASC;
+                """;
+
+            var lista = new List<JugadorRankingTenis>();
+            await using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+                lista.Add(LeerJugadorTenis(reader));
+
+            return lista;
+        }
+
+        await _lock.WaitAsync();
+        try
+        {
+            await AsegurarCargadoTenisJsonAsync();
+            return _jugadoresTenis
+                .OrderBy(j => j.MejorTiempoMs)
+                .ThenBy(j => j.UltimaActualizacion)
+                .ThenBy(j => j.Nombre, StringComparer.OrdinalIgnoreCase)
+                .Select(ClonarTenis)
+                .ToList();
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    public async Task<(bool EsNuevoRecord, JugadorRankingTenis? Registro)> GuardarTiempoTenisAsync(
+        string playerId,
+        string nombre,
+        string? fotoDataUrl,
+        int tiempoMs,
+        string dificultad,
+        int juegosMeta)
+    {
+        if (string.IsNullOrWhiteSpace(playerId) || playerId.Length > 80 || tiempoMs <= 0)
+            return (false, null);
+
+        var nombreLimpio = (nombre ?? string.Empty).Trim();
+        if (nombreLimpio.Length < 2)
+            nombreLimpio = "Jugador";
+        if (nombreLimpio.Length > MaxNombreLongitud)
+            nombreLimpio = nombreLimpio[..MaxNombreLongitud];
+
+        var fotoValidada = !string.IsNullOrWhiteSpace(fotoDataUrl) && EsFotoValida(fotoDataUrl)
+            ? fotoDataUrl
+            : null;
+        var dificultadLimpia = string.IsNullOrWhiteSpace(dificultad) ? "Normal" : dificultad;
+        var juegosLimpios = Math.Max(1, juegosMeta);
+        var ahora = DateTimeOffset.UtcNow;
+
+        if (_dataSource is not null)
+        {
+            await AsegurarEsquemaPostgresAsync();
+            await using var conn = await _dataSource.OpenConnectionAsync();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO tenis_ranking (
+                    id, nombre, foto_data_url, mejor_tiempo_ms, dificultad_mejor_tiempo, juegos_meta, fecha_registro, ultima_actualizacion
+                )
+                VALUES (@id, @nombre, @foto, @tiempo, @dificultad, @juegos, @ahora, @ahora)
+                ON CONFLICT (id) DO UPDATE
+                SET nombre = EXCLUDED.nombre,
+                    foto_data_url = EXCLUDED.foto_data_url,
+                    mejor_tiempo_ms = CASE
+                        WHEN EXCLUDED.mejor_tiempo_ms < tenis_ranking.mejor_tiempo_ms THEN EXCLUDED.mejor_tiempo_ms
+                        ELSE tenis_ranking.mejor_tiempo_ms
+                    END,
+                    dificultad_mejor_tiempo = CASE
+                        WHEN EXCLUDED.mejor_tiempo_ms < tenis_ranking.mejor_tiempo_ms THEN EXCLUDED.dificultad_mejor_tiempo
+                        ELSE tenis_ranking.dificultad_mejor_tiempo
+                    END,
+                    juegos_meta = CASE
+                        WHEN EXCLUDED.mejor_tiempo_ms < tenis_ranking.mejor_tiempo_ms THEN EXCLUDED.juegos_meta
+                        ELSE tenis_ranking.juegos_meta
+                    END,
+                    ultima_actualizacion = CASE
+                        WHEN EXCLUDED.mejor_tiempo_ms < tenis_ranking.mejor_tiempo_ms THEN EXCLUDED.ultima_actualizacion
+                        ELSE tenis_ranking.ultima_actualizacion
+                    END
+                RETURNING id, nombre, foto_data_url, mejor_tiempo_ms, dificultad_mejor_tiempo, juegos_meta, fecha_registro, ultima_actualizacion,
+                          (mejor_tiempo_ms = @tiempo AND ultima_actualizacion = @ahora) AS es_nuevo;
+                """;
+            cmd.Parameters.AddWithValue("id", playerId);
+            cmd.Parameters.AddWithValue("nombre", nombreLimpio);
+            cmd.Parameters.AddWithValue("foto", (object?)fotoValidada ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("tiempo", tiempoMs);
+            cmd.Parameters.AddWithValue("dificultad", dificultadLimpia);
+            cmd.Parameters.AddWithValue("juegos", juegosLimpios);
+            cmd.Parameters.AddWithValue("ahora", ahora);
+
+            await using var reader = await cmd.ExecuteReaderAsync();
+            if (!await reader.ReadAsync())
+                return (false, null);
+
+            var registro = LeerJugadorTenis(reader);
+            var esNuevo = reader.GetBoolean(8);
+            RankingTenisActualizado?.Invoke();
+            return (esNuevo, registro);
+        }
+
+        bool nuevoRecord = false;
+        JugadorRankingTenis resultado;
+        await _lock.WaitAsync();
+        try
+        {
+            await AsegurarCargadoTenisJsonAsync();
+            var existente = _jugadoresTenis.FirstOrDefault(j => j.Id == playerId);
+            if (existente is null)
+            {
+                existente = new JugadorRankingTenis
+                {
+                    Id = playerId,
+                    Nombre = nombreLimpio,
+                    FotoDataUrl = fotoValidada,
+                    MejorTiempoMs = tiempoMs,
+                    DificultadMejorTiempo = dificultadLimpia,
+                    JuegosMeta = juegosLimpios,
+                    FechaRegistro = ahora,
+                    UltimaActualizacion = ahora
+                };
+                _jugadoresTenis.Add(existente);
+                nuevoRecord = true;
+            }
+            else
+            {
+                existente.Nombre = nombreLimpio;
+                existente.FotoDataUrl = fotoValidada;
+                if (tiempoMs < existente.MejorTiempoMs)
+                {
+                    existente.MejorTiempoMs = tiempoMs;
+                    existente.DificultadMejorTiempo = dificultadLimpia;
+                    existente.JuegosMeta = juegosLimpios;
+                    existente.UltimaActualizacion = ahora;
+                    nuevoRecord = true;
+                }
+            }
+
+            await GuardarTenisJsonAsync();
+            resultado = ClonarTenis(existente);
+        }
+        finally
+        {
+            _lock.Release();
+        }
+
+        RankingTenisActualizado?.Invoke();
+        return (nuevoRecord, resultado);
+    }
+
     private async Task AsegurarEsquemaPostgresAsync()
     {
         if (_esquemaInicializado || _dataSource is null)
@@ -381,6 +591,20 @@ public sealed class RankingService : IAsyncDisposable
 
                 CREATE INDEX IF NOT EXISTS idx_jugadores_ranking_orden
                     ON jugadores_ranking (mejor_puntaje DESC, ultima_actualizacion ASC);
+
+                CREATE TABLE IF NOT EXISTS tenis_ranking (
+                    id TEXT PRIMARY KEY,
+                    nombre VARCHAR(24) NOT NULL,
+                    foto_data_url TEXT NULL,
+                    mejor_tiempo_ms INTEGER NOT NULL,
+                    dificultad_mejor_tiempo VARCHAR(24) NOT NULL DEFAULT 'Normal',
+                    juegos_meta INTEGER NOT NULL DEFAULT 3,
+                    fecha_registro TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    ultima_actualizacion TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_tenis_ranking_orden
+                    ON tenis_ranking (mejor_tiempo_ms ASC, ultima_actualizacion ASC);
                 """;
             await cmd.ExecuteNonQueryAsync();
             _esquemaInicializado = true;
@@ -428,6 +652,43 @@ public sealed class RankingService : IAsyncDisposable
         File.Move(temporal, _archivoDatos, overwrite: true);
     }
 
+    private async Task AsegurarCargadoTenisJsonAsync()
+    {
+        if (_archivoTenisCargado)
+            return;
+
+        _archivoTenisCargado = true;
+        if (!File.Exists(_archivoDatosTenis))
+            return;
+
+        try
+        {
+            var json = await File.ReadAllTextAsync(_archivoDatosTenis);
+            var lista = JsonSerializer.Deserialize<List<JugadorRankingTenis>>(json, JsonOptions);
+            if (lista is not null)
+            {
+                _jugadoresTenis.Clear();
+                _jugadoresTenis.AddRange(lista);
+            }
+        }
+        catch
+        {
+            // Arrancar con lista vacía si el archivo estuviera corrupto
+        }
+    }
+
+    private async Task GuardarTenisJsonAsync()
+    {
+        var directorio = Path.GetDirectoryName(_archivoDatosTenis);
+        if (!string.IsNullOrWhiteSpace(directorio))
+            Directory.CreateDirectory(directorio);
+
+        var temporal = $"{_archivoDatosTenis}.tmp";
+        var json = JsonSerializer.Serialize(_jugadoresTenis, JsonOptions);
+        await File.WriteAllTextAsync(temporal, json);
+        File.Move(temporal, _archivoDatosTenis, overwrite: true);
+    }
+
     private static string ConvertirConnectionString(string raw)
     {
         if (!raw.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) &&
@@ -472,6 +733,30 @@ public sealed class RankingService : IAsyncDisposable
             || dataUrl.StartsWith("data:image/png;base64,", StringComparison.OrdinalIgnoreCase)
             || dataUrl.StartsWith("data:image/gif;base64,", StringComparison.OrdinalIgnoreCase);
     }
+
+    private static JugadorRankingTenis LeerJugadorTenis(NpgsqlDataReader reader) => new()
+    {
+        Id = reader.GetString(0),
+        Nombre = reader.GetString(1),
+        FotoDataUrl = reader.IsDBNull(2) ? null : reader.GetString(2),
+        MejorTiempoMs = reader.GetInt32(3),
+        DificultadMejorTiempo = reader.GetString(4),
+        JuegosMeta = reader.GetInt32(5),
+        FechaRegistro = reader.GetFieldValue<DateTimeOffset>(6),
+        UltimaActualizacion = reader.GetFieldValue<DateTimeOffset>(7)
+    };
+
+    private static JugadorRankingTenis ClonarTenis(JugadorRankingTenis j) => new()
+    {
+        Id = j.Id,
+        Nombre = j.Nombre,
+        FotoDataUrl = j.FotoDataUrl,
+        MejorTiempoMs = j.MejorTiempoMs,
+        DificultadMejorTiempo = j.DificultadMejorTiempo,
+        JuegosMeta = j.JuegosMeta,
+        FechaRegistro = j.FechaRegistro,
+        UltimaActualizacion = j.UltimaActualizacion
+    };
 
     private static JugadorRanking Clonar(JugadorRanking j) => new()
     {

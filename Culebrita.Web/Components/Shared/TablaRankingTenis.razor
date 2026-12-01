@@ -1,0 +1,148 @@
+@using Culebrita.Web.Services
+
+<section class="ranking-panel ranking-inline-card" aria-label="Ranking por Tiempo de Tenis">
+    <div class="board-accent-stripe"></div>
+
+    <header class="ranking-modal-header">
+        <div class="ranking-title-group">
+            <svg class="ranking-trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                <use href="@($"{Assets["icons.svg"]}#trophy")" />
+            </svg>
+            <h2 class="ranking-title">Ranking Tenis (Menor Tiempo)</h2>
+            <span class="live-pill">
+                <span class="live-dot" aria-hidden="true"></span>
+                <span>EN VIVO • @Ranking.Count</span>
+            </span>
+        </div>
+
+        <div class="ranking-header-actions">
+            @if (JugadorActual is null)
+            {
+                <button type="button" class="btn-primary" @onclick="OnUnirseClick">
+                    Unirme al ranking
+                </button>
+            }
+        </div>
+    </header>
+
+    @if (JugadorActual is null)
+    {
+        <div class="ranking-join-bar">
+            <span class="ranking-join-text">
+                Registra tu nombre y foto de perfil para guardar tus victorias contra la CPU por tiempo.
+            </span>
+        </div>
+    }
+
+    <div class="ranking-scroll">
+        @if (Ranking.Count == 0)
+        {
+            <div class="ranking-empty-state">
+                <svg class="ranking-empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <use href="@($"{Assets["icons.svg"]}#trophy")" />
+                </svg>
+                <strong>Todavía no hay tiempos registrados</strong>
+                <span>Gana un set contra la CPU para inaugurar el marcador cronometrado.</span>
+            </div>
+        }
+        else
+        {
+            var mejorTiempoMs = Ranking[0].MejorTiempoMs;
+
+            <div class="ranking-table-head">
+                <span>POS</span>
+                <span>JUGADOR</span>
+                <span class="col-diff">MODO</span>
+                <span class="ranking-col-right">DIF</span>
+                <span class="ranking-col-right">TIEMPO</span>
+            </div>
+
+            <div class="ranking-rows">
+                @for (int i = 0; i < Ranking.Count; i++)
+                {
+                    var registro = Ranking[i];
+                    var posicion = i + 1;
+                    var esMio = registro.Id == PlayerId;
+                    var difMs = Math.Max(0, registro.MejorTiempoMs - mejorTiempoMs);
+                    var barClass = posicion switch
+                    {
+                        1 => "pos-1",
+                        2 => "pos-2",
+                        3 => "pos-3",
+                        _ => esMio ? "is-me-bar" : ""
+                    };
+
+                    <div class="ranking-row-item @(esMio ? "is-me" : "")">
+                        <div class="pos-cell">
+                            <span class="rank-bar @barClass" aria-hidden="true"></span>
+                            <span class="pos-num">@posicion</span>
+                        </div>
+
+                        <div class="driver-cell">
+                            @if (!string.IsNullOrWhiteSpace(registro.FotoDataUrl))
+                            {
+                                <img class="avatar-circle sm" src="@registro.FotoDataUrl" alt="@registro.Nombre" />
+                            }
+                            else
+                            {
+                                <div class="avatar-circle sm">@ObtenerInicial(registro.Nombre)</div>
+                            }
+                            <div class="driver-name-wrap">
+                                <span class="driver-name">@registro.Nombre</span>
+                                @if (esMio)
+                                {
+                                    <span class="me-tag">Tú</span>
+                                }
+                            </div>
+                        </div>
+
+                        <span class="diff-pill">@registro.DificultadMejorTiempo • @registro.JuegosMeta J</span>
+
+                        @if (posicion == 1)
+                        {
+                            <span class="gap-cell leader">LÍDER</span>
+                        }
+                        else
+                        {
+                            <span class="gap-cell">+@FormatearDiferencia(difMs)</span>
+                        }
+
+                        <span class="pts-cell">@FormatearTiempo(registro.MejorTiempoMs)</span>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<JugadorRankingTenis> Ranking { get; set; } = [];
+    [Parameter] public string? PlayerId { get; set; }
+    [Parameter] public JugadorRanking? JugadorActual { get; set; }
+    [Parameter] public EventCallback OnUnirseClick { get; set; }
+
+    private static string ObtenerInicial(string? nombre)
+    {
+        if (string.IsNullOrWhiteSpace(nombre))
+            return "?";
+
+        return nombre.Trim()[0].ToString().ToUpperInvariant();
+    }
+
+    public static string FormatearTiempo(int tiempoMs)
+    {
+        var totalDecimas = Math.Max(0, tiempoMs) / 100;
+        var decimas = totalDecimas % 10;
+        var totalSegundos = totalDecimas / 10;
+        var minutos = totalSegundos / 60;
+        var segundos = totalSegundos % 60;
+        return $"{minutos:00}:{segundos:00}.{decimas}";
+    }
+
+    private static string FormatearDiferencia(int difMs)
+    {
+        var totalDecimas = Math.Max(0, difMs) / 100;
+        var segs = totalDecimas / 10.0;
+        return $"{segs:0.0}s";
+    }
+}

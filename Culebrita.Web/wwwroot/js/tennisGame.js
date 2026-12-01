@@ -236,6 +236,8 @@
     let musicRunning = false;
     let muted = false;
     let visibilityBound = false;
+    let matchCounter = 0;
+    let lastTimerSyncSec = -1;
 
     const keys = new Set();
     const touchState = { dx: 0, dy: 0, swing: false, smash: false };
@@ -648,7 +650,10 @@
     }
 
     function createInitialState() {
+        matchCounter++;
         return {
+            matchId: matchCounter,
+            elapsedSeconds: 0,
             phase: "idle", // "idle" | "serve_wait" | "serve_toss" | "rally" | "point_pause" | "gameover"
             server: 1, // 1 o 2
             serveSide: 1, // +1 derecha (deuce), -1 izquierda (ad)
@@ -708,7 +713,9 @@
             p1Sets: state.p1.sets,
             p2Sets: state.p2.sets,
             winner: state.winner,
-            rallyHits: state.rallyHits
+            rallyHits: state.rallyHits,
+            elapsedMs: Math.max(0, Math.round((state.elapsedSeconds || 0) * 1000)),
+            matchId: state.matchId || 0
         }).catch(() => {});
     }
 
@@ -1023,6 +1030,15 @@
 
     function update(dt) {
         if (!state) return;
+
+        if (state.phase !== "idle" && state.phase !== "gameover") {
+            state.elapsedSeconds += dt;
+            const wholeSec = Math.floor(state.elapsedSeconds);
+            if (wholeSec !== lastTimerSyncSec) {
+                lastTimerSyncSec = wholeSec;
+                pushHud();
+            }
+        }
 
         if (config.timeOfDay === "sunset") {
             const nowSec = performance.now() * 0.002;
@@ -1946,6 +1962,7 @@
             ctx.imageSmoothingEnabled = false;
 
             state = createInitialState();
+            lastTimerSyncSec = -1;
             setupServe();
             state.phase = "idle";
             pushHud();
@@ -1975,6 +1992,7 @@
             if (newConfig) config = { ...config, ...newConfig };
             ensureAudio();
             state = createInitialState();
+            lastTimerSyncSec = -1;
             setupServe();
         },
 

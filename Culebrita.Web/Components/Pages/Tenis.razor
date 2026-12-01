@@ -3,6 +3,7 @@
 @implements IAsyncDisposable
 @using System.Text.Json
 @using Culebrita.Web.Services
+@using Culebrita.Web.Components.Shared
 @inject IJSRuntime JS
 @inject RankingService RankingService
 
@@ -48,6 +49,20 @@
     <div class="tennis-shell">
         <section class="tennis-court-col">
             <div class="pixel-scoreboard-outside" aria-live="polite">
+                <div class="scoreboard-timer-bar">
+                    <div class="timer-pill @(_hud.Phase == "rally" || _hud.Phase == "serve_wait" || _hud.Phase == "serve_toss" || _hud.Phase == "point_pause" ? "running" : "")">
+                        <span class="timer-label">⏱ TIEMPO</span>
+                        <span class="mono-val timer-clock">@(_hud.Phase == "gameover" ? TablaRankingTenis.FormatearTiempo(_hud.ElapsedMs) : FormatearCronometro(_hud.ElapsedMs))</span>
+                    </div>
+                    @if (_miMejorTiempoMs is int mejorMs)
+                    {
+                        <span class="best-time-badge">🏅 Tu récord: <strong class="mono-val">@TablaRankingTenis.FormatearTiempo(mejorMs)</strong></span>
+                    }
+                    else
+                    {
+                        <span class="best-time-badge">🏆 Ranking por menor tiempo (1P vs CPU)</span>
+                    }
+                </div>
                 <div class="score-row header-row">
                     <span>JUGADOR</span>
                     <span>SETS</span>
@@ -77,7 +92,7 @@
                     <span class="mono-val highlight">@_hud.P2Points</span>
                 </div>
             </div>
-            <div class="tennis-canvas-frame @(_modo == "cpu" ? "cursor-aim" : "")" @ref="_canvasRef">
+            <div class="tennis-canvas-frame @(_modo == "cpu" ? "cursor-aim" : "")">
                 <canvas class="tennis-canvas" @ref="_canvasRef"></canvas>
 
                 @if (_hud.Phase == "idle")
@@ -104,8 +119,25 @@
                                 @(_hud.Winner == 1 ? $"¡Victoria para {_nombreMostrar}!" : (_modo == "pvp" ? "¡Victoria para P2!" : "¡Ganó la CPU!"))
                             </h2>
                             <p class="overlay-subtitle">
-                                Resultado final: @_hud.P1Games - @_hud.P2Games en juegos.
+                                Resultado final: @_hud.P1Games - @_hud.P2Games en juegos • ⏱ Tiempo: <strong>@TablaRankingTenis.FormatearTiempo(_hud.ElapsedMs)</strong>
                             </p>
+                            @if (_hud.Winner == 1 && _modo == "cpu")
+                            {
+                                @if (_jugadorActual is null)
+                                {
+                                    <button type="button" class="btn-secondary" @onclick="AbrirModalPerfil">
+                                        Guardar tiempo en el ranking
+                                    </button>
+                                }
+                                else if (_esNuevoRecordTiempo)
+                                {
+                                    <span class="overlay-badge gold">★ ¡Nuevo récord personal! ★</span>
+                                }
+                                else if (_tiempoRegistradoMsg is not null)
+                                {
+                                    <span class="timer-saved-note">@_tiempoRegistradoMsg</span>
+                                }
+                            }
                             <button type="button" class="btn-primary" @onclick="EmpezarPartido">
                                 Revancha
                             </button>
@@ -248,14 +280,33 @@
             </div>
         </aside>
     </div>
+
+    <div class="tennis-ranking-wrap">
+        <TablaRankingTenis Ranking="_rankingTenis"
+                           PlayerId="_playerId"
+                           JugadorActual="_jugadorActual"
+                           OnUnirseClick="AbrirModalPerfil" />
+    </div>
 </main>
 
+<ModalPerfil Visible="_mostrarModalPerfil"
+             Closing="_cerrandoModalPerfil"
+             PlayerId="_playerId"
+             RecordActual="0"
+             DificultadActual="@FormatearDificultad(_dificultad)"
+             JugadorActual="_jugadorActual"
+             OnPerfilGuardado="AlGuardarPerfilAsync"
+             OnCerrarClick="CerrarModalPerfilAsync" />
+
 @code {
+    private const string ProfileStorageKey = "culebrita_player_profile";
+
     private ElementReference _canvasRef;
     private DotNetObjectReference<Tenis>? _selfRef;
     private bool _esModoOscuro = true;
     private bool _silenciado;
     private bool _jsInicializado;
+    private bool _disposed;
 
     private string _modo = "cpu";
     private string _dificultad = "normal";
@@ -266,10 +317,29 @@
     private string? _playerId;
     private string? _nombreJugador;
     private string _nombreMostrar = "P1";
-    private string? _enemigoNombre;
+    private string _enemigoNombre = "CPU";
     private JugadorRanking? _jugadorActual;
+    private IReadOnlyList<JugadorRankingTenis> _rankingTenis = [];
+    private int? _miMejorTiempoMs;
+
+    private int _ultimoMatchGuardadoId = -1;
+    private int _ultimoTiempoVictoriaPendienteMs;
+    private string _ultimaDificultadPendiente = "Normal";
+    private int _ultimosJuegosPendientes = 3;
+    private bool _esNuevoRecordTiempo;
+    private string? _tiempoRegistradoMsg;
+
+    private bool _mostrarModalPerfil;
+    private bool _cerrandoModalPerfil;
+
+    private sealed record PerfilLocalCache(string Id, string Nombre, string? FotoDataUrl);
 
     private TennisHudState _hud = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _rankingTenis = await RankingService.ObtenerRankingTenisAsync();
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -278,12 +348,14 @@
         var savedTheme = await JS.InvokeAsync<string>("snakeGame.getStorage", "culebrita_theme", "dark");
         _esModoOscuro = !string.Equals(savedTheme, "light", StringComparison.OrdinalIgnoreCase);
 
+        _playerId = await JS.InvokeAsync<string>("snakeGame.getOrCreatePlayerId");
+        await CargarPerfilAsync();
+        ActualizarMiMejorTiempo();
+        RankingService.RankingTenisActualizado += AlActualizarRankingExterno;
+
         _selfRef = DotNetObjectReference.Create(this);
         await JS.InvokeVoidAsync("tennisGame.init", _canvasRef, _selfRef, CrearConfig());
         _jsInicializado = true;
-
-        _playerId = await JS.InvokeAsync<string>("snakeGame.getOrCreatePlayerId");
-        await CargarPerfilAsync();
 
         StateHasChanged();
     }
@@ -303,6 +375,32 @@
         if (string.IsNullOrWhiteSpace(_playerId)) return;
 
         _jugadorActual = await RankingService.ObtenerPorIdAsync(_playerId);
+        if (_jugadorActual is null)
+        {
+            var cacheJson = await JS.InvokeAsync<string>("snakeGame.getStorage", ProfileStorageKey, "");
+            if (!string.IsNullOrWhiteSpace(cacheJson))
+            {
+                try
+                {
+                    var cache = JsonSerializer.Deserialize<PerfilLocalCache>(cacheJson);
+                    if (cache is not null && cache.Id == _playerId && !string.IsNullOrWhiteSpace(cache.Nombre))
+                    {
+                        var res = await RankingService.RegistrarJugadorAsync(
+                            cache.Id,
+                            cache.Nombre,
+                            cache.FotoDataUrl,
+                            0,
+                            "Normal");
+                        if (res.Exito && res.Jugador is not null)
+                            _jugadorActual = res.Jugador;
+                    }
+                }
+                catch
+                {
+                }
+            }
+        }
+
         if (_jugadorActual is not null)
         {
             _nombreJugador = _jugadorActual.Nombre;
@@ -313,6 +411,8 @@
 
     private async Task EmpezarPartido()
     {
+        _esNuevoRecordTiempo = false;
+        _tiempoRegistradoMsg = null;
         await JS.InvokeVoidAsync("tennisGame.startMatch", CrearConfig());
     }
 
@@ -375,14 +475,142 @@
     }
 
     [JSInvokable]
-    public Task OnTennisStateChanged(TennisHudState hud)
+    public async Task OnTennisStateChanged(TennisHudState hud)
     {
         _hud = hud;
-        return InvokeAsync(StateHasChanged);
+
+        if (hud.Phase != "gameover")
+        {
+            _esNuevoRecordTiempo = false;
+            _tiempoRegistradoMsg = null;
+        }
+        else if (hud.Winner == 1 && _modo == "cpu" && hud.ElapsedMs > 0 && hud.MatchId != _ultimoMatchGuardadoId)
+        {
+            _ultimoMatchGuardadoId = hud.MatchId;
+            await RegistrarVictoriaPorTiempoAsync(hud.ElapsedMs);
+        }
+
+        await InvokeAsync(StateHasChanged);
     }
+
+    private async Task RegistrarVictoriaPorTiempoAsync(int elapsedMs)
+    {
+        var difTexto = FormatearDificultad(_dificultad);
+        if (_jugadorActual is null || string.IsNullOrWhiteSpace(_playerId))
+        {
+            _ultimoTiempoVictoriaPendienteMs = elapsedMs;
+            _ultimaDificultadPendiente = difTexto;
+            _ultimosJuegosPendientes = _juegosMeta;
+            return;
+        }
+
+        _ultimoTiempoVictoriaPendienteMs = 0;
+        var res = await RankingService.GuardarTiempoTenisAsync(
+            _playerId,
+            _jugadorActual.Nombre,
+            _jugadorActual.FotoDataUrl,
+            elapsedMs,
+            difTexto,
+            _juegosMeta);
+
+        _esNuevoRecordTiempo = res.EsNuevoRecord;
+        _tiempoRegistradoMsg = res.EsNuevoRecord
+            ? null
+            : $"Tu mejor marca sigue siendo {TablaRankingTenis.FormatearTiempo(res.Registro?.MejorTiempoMs ?? elapsedMs)}";
+
+        await RefrescarRankingTenisAsync();
+    }
+
+    private async Task RefrescarRankingTenisAsync()
+    {
+        if (_disposed) return;
+        _rankingTenis = await RankingService.ObtenerRankingTenisAsync();
+        ActualizarMiMejorTiempo();
+    }
+
+    private void ActualizarMiMejorTiempo()
+    {
+        if (string.IsNullOrWhiteSpace(_playerId))
+        {
+            _miMejorTiempoMs = null;
+            return;
+        }
+
+        _miMejorTiempoMs = _rankingTenis.FirstOrDefault(r => r.Id == _playerId)?.MejorTiempoMs;
+    }
+
+    private void AlActualizarRankingExterno()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(async () =>
+        {
+            await RefrescarRankingTenisAsync();
+            if (!_disposed)
+                StateHasChanged();
+        });
+    }
+
+    private void AbrirModalPerfil()
+    {
+        _cerrandoModalPerfil = false;
+        _mostrarModalPerfil = true;
+    }
+
+    private async Task CerrarModalPerfilAsync()
+    {
+        if (!_mostrarModalPerfil || _cerrandoModalPerfil) return;
+        _cerrandoModalPerfil = true;
+        StateHasChanged();
+        await Task.Delay(210);
+        _mostrarModalPerfil = false;
+        _cerrandoModalPerfil = false;
+    }
+
+    private async Task AlGuardarPerfilAsync(JugadorRanking jugador)
+    {
+        _jugadorActual = jugador;
+        _nombreJugador = jugador.Nombre;
+        _nombreMostrar = jugador.Nombre;
+
+        if (_ultimoTiempoVictoriaPendienteMs > 0)
+        {
+            var res = await RankingService.GuardarTiempoTenisAsync(
+                jugador.Id,
+                jugador.Nombre,
+                jugador.FotoDataUrl,
+                _ultimoTiempoVictoriaPendienteMs,
+                _ultimaDificultadPendiente,
+                _ultimosJuegosPendientes);
+            _esNuevoRecordTiempo = res.EsNuevoRecord;
+            _ultimoTiempoVictoriaPendienteMs = 0;
+        }
+
+        await RefrescarRankingTenisAsync();
+        if (_jsInicializado)
+            await JS.InvokeVoidAsync("tennisGame.updateConfig", CrearConfig());
+
+        await CerrarModalPerfilAsync();
+    }
+
+    private static string FormatearCronometro(int elapsedMs)
+    {
+        var totalSegundos = Math.Max(0, elapsedMs) / 1000;
+        var minutos = totalSegundos / 60;
+        var segundos = totalSegundos % 60;
+        return $"{minutos:00}:{segundos:00}";
+    }
+
+    private static string FormatearDificultad(string? diff) => diff switch
+    {
+        "easy" => "Fácil",
+        "pro" => "Pro",
+        _ => "Normal"
+    };
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
+        RankingService.RankingTenisActualizado -= AlActualizarRankingExterno;
         if (_jsInicializado)
         {
             try
@@ -413,5 +641,7 @@
         public int P2Sets { get; set; }
         public int Winner { get; set; }
         public int RallyHits { get; set; }
+        public int ElapsedMs { get; set; }
+        public int MatchId { get; set; }
     }
 }

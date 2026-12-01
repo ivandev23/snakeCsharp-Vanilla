@@ -45,8 +45,60 @@
     flex-direction: column;
     gap: 0.3rem;
     backdrop-filter: blur(6px);
-    border-radius: 0;
+    border-radius: 12px;
     margin-bottom: 0.5rem;
+}
+
+.scoreboard-timer-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding-bottom: 0.4rem;
+    margin-bottom: 0.15rem;
+    border-bottom: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.16));
+}
+
+.timer-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.2rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.55);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+}
+
+.timer-pill.running {
+    border-color: rgba(52, 211, 153, 0.55);
+    background: rgba(16, 185, 129, 0.14);
+}
+
+.timer-label {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--text-secondary);
+}
+
+.timer-clock {
+    font-size: 0.98rem;
+    color: var(--accent-strong, #34d399);
+}
+
+.best-time-badge {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+}
+
+.timer-saved-note {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.tennis-ranking-wrap {
+    margin-top: 0.25rem;
 }
 
 .score-row {
