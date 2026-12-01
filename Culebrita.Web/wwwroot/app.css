@@ -1288,6 +1288,67 @@ body {
     text-align: center;
 }
 
+.profile-slots-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.65rem 0.75rem;
+    border-radius: 12px;
+    background: var(--bg-card-subtle);
+    border: 1px solid var(--border-color);
+}
+
+.profile-slots-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.profile-slot-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.32rem 0.62rem 0.32rem 0.38rem;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.profile-slot-chip:hover {
+    border-color: var(--accent);
+}
+
+.profile-slot-chip.active {
+    border-color: var(--accent-strong);
+    background: rgba(16, 185, 129, 0.16);
+    color: var(--accent-strong);
+}
+
+.profile-slot-add {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.34rem 0.72rem;
+    border-radius: 999px;
+    border: 1px dashed var(--accent);
+    background: transparent;
+    color: var(--accent-strong);
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.profile-slot-add:hover {
+    background: rgba(16, 185, 129, 0.1);
+}
+
 @media (max-width: 720px) {
     .ranking-table-head,
     .ranking-row-item {

@@ -12,7 +12,7 @@
                     <svg class="ranking-trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                         <use href="@($"{Assets["icons.svg"]}#user")" />
                     </svg>
-                    <h2 class="modal-title">@(EsEdicion ? "Editar perfil" : "Tu perfil")</h2>
+                    <h2 class="modal-title">@(_modoCrearSegundo ? "Nuevo perfil (2/2)" : (EsEdicion ? "Tu perfil" : "Crear perfil"))</h2>
                 </div>
 
                 <button type="button" class="modal-close" @onclick="OnCerrarClick" aria-label="Cerrar perfil">
@@ -23,6 +23,43 @@
             </header>
 
             <div class="modal-body">
+                @if (_perfilesNavegador.Count > 0)
+                {
+                    <div class="profile-slots-box">
+                        <span class="field-label">Perfiles en este navegador (@_perfilesNavegador.Count/2)</span>
+                        <div class="profile-slots-row">
+                            @foreach (var p in _perfilesNavegador)
+                            {
+                                var activo = !_modoCrearSegundo && p.Id == _idActivo;
+                                <button type="button"
+                                        class="profile-slot-chip @(activo ? "active" : "")"
+                                        disabled="@_guardandoPerfil"
+                                        @onclick="() => SeleccionarPerfilAsync(p)">
+                                    @if (!string.IsNullOrWhiteSpace(p.FotoDataUrl))
+                                    {
+                                        <img class="avatar-circle xs" src="@p.FotoDataUrl" alt="@p.Nombre" />
+                                    }
+                                    else
+                                    {
+                                        <span class="avatar-circle xs">@ObtenerInicial(p.Nombre)</span>
+                                    }
+                                    <span>@p.Nombre</span>
+                                </button>
+                            }
+
+                            @if (_perfilesNavegador.Count < 2 && JugadorActual is not null && !_modoCrearSegundo)
+                            {
+                                <button type="button"
+                                        class="profile-slot-add"
+                                        disabled="@_guardandoPerfil"
+                                        @onclick="IniciarSegundoPerfil">
+                                    + 2.º perfil
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+
                 <div class="avatar-picker">
                     @if (!string.IsNullOrWhiteSpace(_fotoPreviewDataUrl))
                     {
@@ -72,19 +109,17 @@
                     }
                     else
                     {
-                        <span>@(EsEdicion ? "Guardar cambios" : "Entrar al ranking")</span>
+                        <span>@(_modoCrearSegundo ? "Crear segundo perfil" : (EsEdicion ? "Guardar cambios" : "Entrar al ranking"))</span>
                     }
                 </button>
 
-                <p class="form-note">Solo se permite un jugador por navegador.</p>
+                <p class="form-note">Un solo perfil sirve para Culebrita y Tenis. Se permiten hasta 2 perfiles por navegador.</p>
             </div>
         </div>
     </div>
 }
 
 @code {
-    private const string ProfileStorageKey = "culebrita_player_profile";
-
     [Parameter] public bool Visible { get; set; }
     [Parameter] public bool Closing { get; set; }
     [Parameter] public string? PlayerId { get; set; }
@@ -100,28 +135,126 @@
     private string? _errorPerfil;
     private bool _guardandoPerfil;
     private bool _eraVisible;
+    private bool _debeCargarPerfiles;
+    private bool _modoCrearSegundo;
+    private string? _idActivo;
+    private List<PerfilNavegadorDto> _perfilesNavegador = [];
 
-    private bool EsEdicion => JugadorActual is not null;
+    private bool EsEdicion => !_modoCrearSegundo && JugadorActual is not null;
 
-    private sealed record PerfilLocalCache(string Id, string Nombre, string? FotoDataUrl);
+    private sealed class PerfilNavegadorDto
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Nombre { get; set; } = string.Empty;
+        public string? FotoDataUrl { get; set; }
+    }
 
     protected override void OnParametersSet()
     {
         if (Visible && !_eraVisible)
         {
             _errorPerfil = null;
+            _modoCrearSegundo = false;
+            _debeCargarPerfiles = true;
+            _idActivo = PlayerId;
+
             if (JugadorActual is not null)
             {
                 _nombrePerfil = JugadorActual.Nombre;
                 _fotoPreviewDataUrl = JugadorActual.FotoDataUrl;
+                _idActivo = JugadorActual.Id;
+            }
+            else
+            {
+                _nombrePerfil = string.Empty;
+                _fotoPreviewDataUrl = null;
             }
         }
         else if (!Visible)
         {
             _errorPerfil = null;
+            _modoCrearSegundo = false;
         }
 
         _eraVisible = Visible;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!Visible || !_debeCargarPerfiles)
+            return;
+
+        _debeCargarPerfiles = false;
+        try
+        {
+            if (JugadorActual is not null)
+            {
+                await JS.InvokeAsync<object>("snakeGame.saveBrowserProfile", new
+                {
+                    id = JugadorActual.Id,
+                    nombre = JugadorActual.Nombre,
+                    fotoDataUrl = JugadorActual.FotoDataUrl
+                });
+            }
+
+            _perfilesNavegador = await JS.InvokeAsync<List<PerfilNavegadorDto>>("snakeGame.getBrowserProfiles") ?? [];
+            StateHasChanged();
+        }
+        catch
+        {
+        }
+    }
+
+    private void IniciarSegundoPerfil()
+    {
+        _errorPerfil = null;
+        _modoCrearSegundo = true;
+        _nombrePerfil = string.Empty;
+        _fotoPreviewDataUrl = null;
+    }
+
+    private async Task SeleccionarPerfilAsync(PerfilNavegadorDto perfil)
+    {
+        if (string.IsNullOrWhiteSpace(perfil.Id))
+            return;
+
+        _errorPerfil = null;
+
+        if (!_modoCrearSegundo && perfil.Id == _idActivo && JugadorActual is not null)
+            return;
+
+        _guardandoPerfil = true;
+        try
+        {
+            await JS.InvokeAsync<string>("snakeGame.setActivePlayerId", perfil.Id);
+            var encontrado = await RankingService.ObtenerPorIdAsync(perfil.Id);
+            if (encontrado is null)
+            {
+                var reg = await RankingService.RegistrarJugadorAsync(
+                    perfil.Id,
+                    string.IsNullOrWhiteSpace(perfil.Nombre) ? "Jugador" : perfil.Nombre,
+                    perfil.FotoDataUrl,
+                    0,
+                    DificultadActual);
+
+                if (!reg.Exito || reg.Jugador is null)
+                {
+                    _errorPerfil = reg.Error ?? "No se pudo cambiar de perfil.";
+                    return;
+                }
+                encontrado = reg.Jugador;
+            }
+
+            _modoCrearSegundo = false;
+            _idActivo = encontrado.Id;
+            _nombrePerfil = encontrado.Nombre;
+            _fotoPreviewDataUrl = encontrado.FotoDataUrl;
+            await OnPerfilGuardado.InvokeAsync(encontrado);
+        }
+        finally
+        {
+            _guardandoPerfil = false;
+        }
     }
 
     private async Task AlSeleccionarFotoAsync()
@@ -139,23 +272,39 @@
 
     private async Task GuardarPerfilAsync()
     {
-        var id = !string.IsNullOrWhiteSpace(PlayerId)
-            ? PlayerId
-            : await JS.InvokeAsync<string>("snakeGame.getOrCreatePlayerId");
-
         _guardandoPerfil = true;
         _errorPerfil = null;
 
         try
         {
-            var resultado = EsEdicion
-                ? await RankingService.ActualizarPerfilAsync(id, _nombrePerfil, _fotoPreviewDataUrl)
-                : await RankingService.RegistrarJugadorAsync(
+            string id;
+            bool crearNuevo = _modoCrearSegundo || JugadorActual is null;
+
+            if (_modoCrearSegundo)
+            {
+                var nuevoId = await JS.InvokeAsync<string?>("snakeGame.createSecondPlayerId");
+                if (string.IsNullOrWhiteSpace(nuevoId))
+                {
+                    _errorPerfil = "Ya alcanzaste el límite de 2 perfiles por navegador.";
+                    return;
+                }
+                id = nuevoId;
+            }
+            else
+            {
+                id = !string.IsNullOrWhiteSpace(PlayerId)
+                    ? PlayerId
+                    : await JS.InvokeAsync<string>("snakeGame.getOrCreatePlayerId");
+            }
+
+            var resultado = crearNuevo
+                ? await RankingService.RegistrarJugadorAsync(
                     id,
                     _nombrePerfil,
                     _fotoPreviewDataUrl,
-                    RecordActual,
-                    DificultadActual);
+                    _modoCrearSegundo ? 0 : RecordActual,
+                    DificultadActual)
+                : await RankingService.ActualizarPerfilAsync(id, _nombrePerfil, _fotoPreviewDataUrl);
 
             if (!resultado.Exito || resultado.Jugador is null)
             {
@@ -163,8 +312,15 @@
                 return;
             }
 
-            var cache = new PerfilLocalCache(resultado.Jugador.Id, resultado.Jugador.Nombre, resultado.Jugador.FotoDataUrl);
-            await JS.InvokeVoidAsync("snakeGame.setStorage", ProfileStorageKey, JsonSerializer.Serialize(cache));
+            _perfilesNavegador = await JS.InvokeAsync<List<PerfilNavegadorDto>>("snakeGame.saveBrowserProfile", new
+            {
+                id = resultado.Jugador.Id,
+                nombre = resultado.Jugador.Nombre,
+                fotoDataUrl = resultado.Jugador.FotoDataUrl
+            }) ?? _perfilesNavegador;
+
+            _modoCrearSegundo = false;
+            _idActivo = resultado.Jugador.Id;
 
             await OnPerfilGuardado.InvokeAsync(resultado.Jugador);
         }
