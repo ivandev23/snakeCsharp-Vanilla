@@ -115,6 +115,29 @@ public sealed class JugadorRankingTenis
     public DateTimeOffset UltimaActualizacion { get; set; }
 }
 
+public sealed class PartidaOnlineTenis
+{
+    public DateTimeOffset Fecha { get; init; }
+    public string? GanadorId { get; init; }
+    public required string GanadorNombre { get; init; }
+    public string? PerdedorId { get; init; }
+    public required string PerdedorNombre { get; init; }
+    public int JuegosGanador { get; init; }
+    public int JuegosPerdedor { get; init; }
+    public int DuracionMs { get; init; }
+}
+
+public sealed class JugadorRankingOnline
+{
+    public required string Id { get; init; }
+    public required string Nombre { get; init; }
+    public string? FotoDataUrl { get; init; }
+    public int Victorias { get; init; }
+    public int Derrotas { get; init; }
+    public int Partidas => Victorias + Derrotas;
+    public DateTimeOffset UltimaPartida { get; init; }
+}
+
 /// <summary>
 /// Administra el ranking global en Postgres (Neon vía DATABASE_URL) o en archivo JSON local como respaldo.
 /// </summary>
@@ -132,6 +155,9 @@ public sealed class RankingService : IAsyncDisposable
     private readonly NpgsqlDataSource? _dataSource;
     private readonly string _archivoDatos;
     private readonly string _archivoDatosTenis;
+    private readonly string _archivoPartidasOnline;
+    private readonly List<PartidaOnlineTenis> _partidasOnline = [];
+    private bool _archivoPartidasCargado;
     private readonly List<JugadorRanking> _jugadores = [];
     private readonly List<JugadorRankingTenis> _jugadoresTenis = [];
 
@@ -141,6 +167,7 @@ public sealed class RankingService : IAsyncDisposable
 
     public event Action? RankingActualizado;
     public event Action? RankingTenisActualizado;
+    public event Action? TenisOnlineActualizado;
 
     public bool UsaPostgres => _dataSource is not null;
 
@@ -167,6 +194,229 @@ public sealed class RankingService : IAsyncDisposable
 
         var dirTenis = Path.GetDirectoryName(_archivoDatos) ?? Path.Combine(AppContext.BaseDirectory, "data");
         _archivoDatosTenis = Path.Combine(dirTenis, "ranking-tenis.json");
+        _archivoPartidasOnline = Path.Combine(dirTenis, "tenis-online.json");
+    }
+
+    // ===================================================== Tenis online (partidas 1 vs 1)
+
+    public async Task RegistrarPartidaOnlineAsync(
+        string? ganadorId, string ganadorNombre,
+        string? perdedorId, string perdedorNombre,
+        int juegosGanador, int juegosPerdedor, int duracionMs)
+    {
+        static string Nombre(string? n) => string.IsNullOrWhiteSpace(n) ? "?" : n.Trim()[..Math.Min(n.Trim().Length, MaxNombreLongitud)];
+        static string? Id(string? id) => string.IsNullOrWhiteSpace(id) || id.Length > 80 ? null : id;
+
+        var partida = new PartidaOnlineTenis
+        {
+            Fecha = DateTimeOffset.UtcNow,
+            GanadorId = Id(ganadorId),
+            GanadorNombre = Nombre(ganadorNombre),
+            PerdedorId = Id(perdedorId),
+            PerdedorNombre = Nombre(perdedorNombre),
+            JuegosGanador = Math.Max(0, juegosGanador),
+            JuegosPerdedor = Math.Max(0, juegosPerdedor),
+            DuracionMs = Math.Max(0, duracionMs)
+        };
+
+        if (_dataSource is not null)
+        {
+            await AsegurarEsquemaPostgresAsync();
+            await using var conn = await _dataSource.OpenConnectionAsync();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO tenis_partidas_online (
+                    fecha, ganador_id, ganador_nombre, perdedor_id, perdedor_nombre,
+                    juegos_ganador, juegos_perdedor, duracion_ms)
+                VALUES (@fecha, @gid, @gnom, @pid, @pnom, @jg, @jp, @dur);
+                """;
+            cmd.Parameters.AddWithValue("fecha", partida.Fecha);
+            cmd.Parameters.AddWithValue("gid", (object?)partida.GanadorId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("gnom", partida.GanadorNombre);
+            cmd.Parameters.AddWithValue("pid", (object?)partida.PerdedorId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("pnom", partida.PerdedorNombre);
+            cmd.Parameters.AddWithValue("jg", partida.JuegosGanador);
+            cmd.Parameters.AddWithValue("jp", partida.JuegosPerdedor);
+            cmd.Parameters.AddWithValue("dur", partida.DuracionMs);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        else
+        {
+            await _lock.WaitAsync();
+            try
+            {
+                await AsegurarCargadoPartidasJsonAsync();
+                _partidasOnline.Add(partida);
+                if (_partidasOnline.Count > 2000)
+                    _partidasOnline.RemoveRange(0, _partidasOnline.Count - 2000);
+                await GuardarJsonGenericoAsync(_archivoPartidasOnline, _partidasOnline);
+            }
+            finally
+            {
+                _lock.Release();
+            }
+        }
+
+        TenisOnlineActualizado?.Invoke();
+    }
+
+    public async Task<IReadOnlyList<PartidaOnlineTenis>> ObtenerUltimasPartidasOnlineAsync(int cantidad = 8)
+    {
+        if (_dataSource is not null)
+        {
+            await AsegurarEsquemaPostgresAsync();
+            await using var conn = await _dataSource.OpenConnectionAsync();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                SELECT fecha, ganador_id, ganador_nombre, perdedor_id, perdedor_nombre,
+                       juegos_ganador, juegos_perdedor, duracion_ms
+                FROM tenis_partidas_online
+                ORDER BY fecha DESC
+                LIMIT @n;
+                """;
+            cmd.Parameters.AddWithValue("n", cantidad);
+
+            var lista = new List<PartidaOnlineTenis>();
+            await using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                lista.Add(new PartidaOnlineTenis
+                {
+                    Fecha = reader.GetFieldValue<DateTimeOffset>(0),
+                    GanadorId = reader.IsDBNull(1) ? null : reader.GetString(1),
+                    GanadorNombre = reader.GetString(2),
+                    PerdedorId = reader.IsDBNull(3) ? null : reader.GetString(3),
+                    PerdedorNombre = reader.GetString(4),
+                    JuegosGanador = reader.GetInt32(5),
+                    JuegosPerdedor = reader.GetInt32(6),
+                    DuracionMs = reader.GetInt32(7)
+                });
+            }
+            return lista;
+        }
+
+        await _lock.WaitAsync();
+        try
+        {
+            await AsegurarCargadoPartidasJsonAsync();
+            return _partidasOnline.OrderByDescending(p => p.Fecha).Take(cantidad).ToList();
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    /// <summary>Ranking por victorias. Solo aparecen jugadores con perfil en el ranking.</summary>
+    public async Task<IReadOnlyList<JugadorRankingOnline>> ObtenerRankingOnlineAsync(int top = 10)
+    {
+        if (_dataSource is not null)
+        {
+            await AsegurarEsquemaPostgresAsync();
+            await using var conn = await _dataSource.OpenConnectionAsync();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                WITH r AS (
+                    SELECT ganador_id AS id, 1 AS v, 0 AS d, fecha FROM tenis_partidas_online WHERE ganador_id IS NOT NULL
+                    UNION ALL
+                    SELECT perdedor_id, 0, 1, fecha FROM tenis_partidas_online WHERE perdedor_id IS NOT NULL
+                )
+                SELECT j.id, j.nombre, j.foto_data_url, SUM(r.v)::int, SUM(r.d)::int, MAX(r.fecha)
+                FROM r
+                JOIN jugadores_ranking j ON j.id = r.id
+                GROUP BY j.id, j.nombre, j.foto_data_url
+                ORDER BY SUM(r.v) DESC, SUM(r.d) ASC, MAX(r.fecha) DESC
+                LIMIT @top;
+                """;
+            cmd.Parameters.AddWithValue("top", top);
+
+            var lista = new List<JugadorRankingOnline>();
+            await using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                lista.Add(new JugadorRankingOnline
+                {
+                    Id = reader.GetString(0),
+                    Nombre = reader.GetString(1),
+                    FotoDataUrl = reader.IsDBNull(2) ? null : reader.GetString(2),
+                    Victorias = reader.GetInt32(3),
+                    Derrotas = reader.GetInt32(4),
+                    UltimaPartida = reader.GetFieldValue<DateTimeOffset>(5)
+                });
+            }
+            return lista;
+        }
+
+        await _lock.WaitAsync();
+        try
+        {
+            await AsegurarCargadoPartidasJsonAsync();
+            await AsegurarCargadoJsonAsync();
+            var perfiles = _jugadores.ToDictionary(j => j.Id);
+
+            return _partidasOnline
+                .SelectMany(p => new[]
+                {
+                    (Id: p.GanadorId, V: 1, D: 0, p.Fecha),
+                    (Id: p.PerdedorId, V: 0, D: 1, p.Fecha)
+                })
+                .Where(x => x.Id is not null && perfiles.ContainsKey(x.Id))
+                .GroupBy(x => x.Id!)
+                .Select(g => new JugadorRankingOnline
+                {
+                    Id = g.Key,
+                    Nombre = perfiles[g.Key].Nombre,
+                    FotoDataUrl = perfiles[g.Key].FotoDataUrl,
+                    Victorias = g.Sum(x => x.V),
+                    Derrotas = g.Sum(x => x.D),
+                    UltimaPartida = g.Max(x => x.Fecha)
+                })
+                .OrderByDescending(j => j.Victorias)
+                .ThenBy(j => j.Derrotas)
+                .ThenByDescending(j => j.UltimaPartida)
+                .Take(top)
+                .ToList();
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    private async Task AsegurarCargadoPartidasJsonAsync()
+    {
+        if (_archivoPartidasCargado)
+            return;
+
+        _archivoPartidasCargado = true;
+        if (!File.Exists(_archivoPartidasOnline))
+            return;
+
+        try
+        {
+            var json = await File.ReadAllTextAsync(_archivoPartidasOnline);
+            var lista = JsonSerializer.Deserialize<List<PartidaOnlineTenis>>(json, JsonOptions);
+            if (lista is not null)
+            {
+                _partidasOnline.Clear();
+                _partidasOnline.AddRange(lista);
+            }
+        }
+        catch
+        {
+            // Arrancar con lista vacía si el archivo estuviera corrupto
+        }
+    }
+
+    private static async Task GuardarJsonGenericoAsync<T>(string ruta, List<T> datos)
+    {
+        var directorio = Path.GetDirectoryName(ruta);
+        if (!string.IsNullOrWhiteSpace(directorio))
+            Directory.CreateDirectory(directorio);
+
+        var temporal = $"{ruta}.tmp";
+        await File.WriteAllTextAsync(temporal, JsonSerializer.Serialize(datos, JsonOptions));
+        File.Move(temporal, ruta, overwrite: true);
     }
 
     public async Task<IReadOnlyList<JugadorRanking>> ObtenerRankingAsync()
@@ -694,6 +944,21 @@ public sealed class RankingService : IAsyncDisposable
 
                 CREATE INDEX IF NOT EXISTS idx_tenis_ranking_orden
                     ON tenis_ranking (mejor_tiempo_ms ASC, ultima_actualizacion ASC);
+
+                CREATE TABLE IF NOT EXISTS tenis_partidas_online (
+                    id BIGSERIAL PRIMARY KEY,
+                    fecha TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    ganador_id TEXT NULL,
+                    ganador_nombre VARCHAR(24) NOT NULL,
+                    perdedor_id TEXT NULL,
+                    perdedor_nombre VARCHAR(24) NOT NULL,
+                    juegos_ganador INTEGER NOT NULL,
+                    juegos_perdedor INTEGER NOT NULL,
+                    duracion_ms INTEGER NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_tenis_partidas_online_fecha
+                    ON tenis_partidas_online (fecha DESC);
                 """;
             await cmd.ExecuteNonQueryAsync();
             _esquemaInicializado = true;

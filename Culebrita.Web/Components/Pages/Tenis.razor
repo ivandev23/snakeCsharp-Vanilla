@@ -6,6 +6,7 @@
 @using Culebrita.Web.Components.Shared
 @inject IJSRuntime JS
 @inject RankingService RankingService
+@inject NavigationManager Navigation
 
 <PageTitle>Tenis Pixel Art — Arcade</PageTitle>
 
@@ -124,7 +125,7 @@
                         {
                             <img class="score-avatar" src="@_jugadorActual.FotoDataUrl" alt="@_nombreJugador" />
                         }
-                        <span>@_nombreMostrar</span>
+                        <span>@NombreFila1</span>
                     </span>
                     <span class="mono-val">@_hud.P1Sets</span>
                     <span class="mono-val">@_hud.P1Games</span>
@@ -152,10 +153,10 @@
                                 <span class="overlay-badge">Multijugador online</span>
                                 <h1 class="overlay-title">Pixel Tennis Online</h1>
                                 <p class="overlay-subtitle">@EstadoOnlineTexto</p>
-                                @if (PuedeEmpezar)
+                                @if (PuedeMarcarListo)
                                 {
-                                    <button type="button" class="btn-primary" @onclick="EmpezarPartido">
-                                        Empezar partido
+                                    <button type="button" class="@(YoListo ? "btn-secondary" : "btn-primary")" @onclick="AlternarListoAsync">
+                                        @TextoListo
                                     </button>
                                 }
                             }
@@ -179,7 +180,7 @@
                         <div class="overlay-card">
                             <span class="overlay-badge gold">★ Fin del Set ★</span>
                             <h2 class="overlay-title">
-                                @(_hud.Winner == 1 ? $"¡Victoria para {_nombreMostrar}!" : _modo switch { "pvp" => "¡Victoria para P2!", "online" => $"¡Victoria para {_enemigoNombre}!", _ => "¡Ganó la CPU!" })
+                                @(_hud.Winner == 1 ? $"¡Victoria para {NombreFila1}!" : _modo switch { "pvp" => "¡Victoria para P2!", "online" => $"¡Victoria para {_enemigoNombre}!", _ => "¡Ganó la CPU!" })
                             </h2>
                             <p class="overlay-subtitle inline-icon-label">
                                 <span>Resultado final: @_hud.P1Games - @_hud.P2Games en juegos •</span>
@@ -205,15 +206,21 @@
                                     <span class="timer-saved-note">@_tiempoRegistradoMsg</span>
                                 }
                             }
-                            @if (PuedeEmpezar)
+                            @if (_modo != "online")
                             {
                                 <button type="button" class="btn-primary" @onclick="EmpezarPartido">
                                     Revancha
                                 </button>
                             }
-                            else if (_modo == "online")
+                            else
                             {
                                 <span class="timer-saved-note">@EstadoOnlineTexto</span>
+                                @if (PuedeMarcarListo)
+                                {
+                                    <button type="button" class="@(YoListo ? "btn-secondary" : "btn-primary")" @onclick="AlternarListoAsync">
+                                        @(YoListo ? "Cancelar revancha" : "Revancha")
+                                    </button>
+                                }
                             }
                         </div>
                     </div>
@@ -310,7 +317,7 @@
             {
                 <div class="panel-section online-panel">
                     <span class="section-label">Sala online</span>
-                    @if (_rolOnline is null)
+                    @if (!EnSala)
                     {
                         <p class="online-help">
                             @if (_jugadorActual is not null)
@@ -319,12 +326,12 @@
                             }
                             else
                             {
-                                <span>Sin perfil saldrás como «Anfitrión» o «Invitado» (entra al ranking para usar tu nombre).</span>
+                                <span>Sin perfil saldrás como «Anfitrión» o «Invitado» (entra al ranking para usar tu nombre y sumar victorias).</span>
                             }
-                            Crea una sala y pásale el código a tu rival, o escribe el código que te pasaron.
+                            Crea una sala y pásale el código o el enlace a tu rival, o escribe el código que te pasaron.
                         </p>
                         <button type="button" class="btn-primary full-width" disabled="@_onlineOcupado" @onclick="CrearSalaAsync">
-                            Crear sala
+                            @(_onlineOcupado ? "Conectando…" : "Crear sala")
                         </button>
                         <div class="online-join">
                             <input class="online-code-input"
@@ -347,13 +354,41 @@
                     else
                     {
                         <div class="room-code-card">
-                            <span class="room-code-label">@(_rolOnline == "host" ? "Código de tu sala" : "Sala")</span>
+                            <span class="room-code-label">@(_miSlot == 1 ? "Código de tu sala" : "Sala")</span>
                             <span class="room-code">@_codigoSala</span>
-                            <button type="button" class="pill-btn" @onclick="CopiarCodigoAsync">
-                                @(_codigoCopiado ? "¡Copiado!" : "Copiar")
-                            </button>
+                            <div class="room-code-actions">
+                                <button type="button" class="pill-btn" @onclick="CopiarCodigoAsync">
+                                    @(_copiado == "codigo" ? "¡Copiado!" : "Copiar código")
+                                </button>
+                                <button type="button" class="pill-btn" @onclick="CopiarEnlaceAsync">
+                                    @(_copiado == "enlace" ? "¡Copiado!" : "Copiar enlace")
+                                </button>
+                            </div>
                         </div>
-                        <p class="online-status @(_rivalConectado ? "ok" : "waiting")">@EstadoOnlineTexto</p>
+
+                        <ul class="room-players" aria-label="Jugadores en la sala">
+                            @for (var i = 0; i < 2; i++)
+                            {
+                                var j = _sala?.Jugadores is { Length: 2 } js ? js[i] : null;
+                                var esYo = i + 1 == _miSlot;
+                                <li class="room-player @(j is null ? "empty" : "")">
+                                    <span class="room-player-role">@(i == 0 ? "Anfitrión" : "Invitado")</span>
+                                    <span class="room-player-name">
+                                        @(j?.Nombre ?? "Esperando rival…")
+                                        @if (esYo)
+                                        {
+                                            <span class="me-tag">Tú</span>
+                                        }
+                                    </span>
+                                    @if (j is not null)
+                                    {
+                                        <span class="room-player-state @EstadoJugadorClase(j, EnJuegoOnline)">@EstadoJugadorTexto(j, EnJuegoOnline)</span>
+                                    }
+                                </li>
+                            }
+                        </ul>
+
+                        <p class="online-status @(RivalPresente ? "ok" : "waiting")">@EstadoOnlineTexto</p>
                         <button type="button" class="btn-secondary full-width" @onclick="SalirSalaAsync">
                             Salir de la sala
                         </button>
@@ -377,15 +412,18 @@
                 </div>
             }
 
-            @if (_rolOnline == "guest")
+            @if (EnSala && _miSlot != 1)
             {
                 <div class="panel-section">
                     <span class="section-label">Pista y ambiente</span>
-                    <p class="online-help">La superficie, el ambiente y la duración los elige el anfitrión.</p>
+                    <p class="online-help">
+                        Elige el anfitrión: <strong>@NombreCancha(_cancha)</strong> • <strong>@NombreAmbiente(_ambiente)</strong> • <strong>@_juegosMeta juegos</strong>.
+                    </p>
                 </div>
             }
             else
             {
+            <fieldset class="config-fieldset" disabled="@ConfigBloqueada">
             <div class="panel-section">
                 <span class="section-label">Superficie de pista</span>
                 <div class="pill-grid three">
@@ -426,12 +464,25 @@
                     <button type="button" class="pill-btn @(_juegosMeta == 6 ? "active" : "")" @onclick="() => CambiarJuegos(6)">6 Juegos</button>
                 </div>
             </div>
+            </fieldset>
             }
 
             <div class="panel-section">
-                <button type="button" class="btn-primary full-width" disabled="@(!PuedeEmpezar)" @onclick="EmpezarPartido">
-                    @TextoBotonPartido
-                </button>
+                @if (_modo == "online")
+                {
+                    <button type="button"
+                            class="@(YoListo ? "btn-secondary" : "btn-primary") full-width"
+                            disabled="@(!PuedeMarcarListo)"
+                            @onclick="AlternarListoAsync">
+                        @TextoListo
+                    </button>
+                }
+                else
+                {
+                    <button type="button" class="btn-primary full-width" @onclick="EmpezarPartido">
+                        @(_hud.Phase == "idle" ? "Empezar partido" : "Reiniciar partido")
+                    </button>
+                }
             </div>
 
             <div class="controls-card">
@@ -460,6 +511,14 @@
                            PlayerId="@_playerId"
                            JugadorActual="_jugadorActual"
                            OnUnirseClick="AbrirModalPerfil" />
+    </div>
+
+    <div class="tennis-ranking-wrap">
+        <TablaOnlineTenis Ranking="_rankingOnline"
+                          Partidas="_partidasOnline"
+                          PlayerId="@_playerId"
+                          JugadorActual="_jugadorActual"
+                          OnUnirseClick="AbrirModalPerfil" />
     </div>
 </main>
 
@@ -511,46 +570,95 @@
 
     private TennisHudState _hud = new();
 
-    // Online
-    private string? _rolOnline;          // null | "host" | "guest"
+    // ---------------- Online ----------------
+    [SupplyParameterFromQuery(Name = "sala")]
+    public string? SalaQuery { get; set; }
+
+    private SalaOnlineInfo? _sala;       // último estado del lobby enviado por el servidor
+    private int _miSlot;                 // 0 = sin sala, 1 = anfitrión, 2 = invitado
     private string? _codigoSala;
     private string? _codigoUnirse;
-    private string? _rivalNombre;
-    private bool _rivalConectado;
     private bool _onlineOcupado;
-    private bool _codigoCopiado;
+    private string? _copiado;            // "codigo" | "enlace"
     private string? _onlineMensaje;
+    private IReadOnlyList<JugadorRankingOnline> _rankingOnline = [];
+    private IReadOnlyList<PartidaOnlineTenis> _partidasOnline = [];
 
-    // Sin perfil del ranking se usa un nombre genérico según el rol
+    private static readonly JsonSerializerOptions JsonWeb = new(JsonSerializerDefaults.Web);
+
+    private bool EnSala => _miSlot > 0;
+    private JugadorSalaOnline? Yo => EnSala && _sala?.Jugadores is { Length: 2 } j ? j[_miSlot - 1] : null;
+    private JugadorSalaOnline? Rival => EnSala && _sala?.Jugadores is { Length: 2 } j ? j[2 - _miSlot] : null;
+    private bool RivalPresente => Rival is not null;
+    private bool EnJuegoOnline => _sala?.EnJuego == true;
+    private bool YoListo => Yo?.Listo == true;
+    private bool PuedeMarcarListo => EnSala && RivalPresente && Rival!.Conectado && !EnJuegoOnline;
+    private bool ConfigBloqueada => _modo == "online" && EnJuegoOnline;
+
+    private string NombreFila1 => _modo == "online" && Yo is not null ? Yo.Nombre : _nombreMostrar;
+
     private string NombreOnlineCon(string porDefecto) =>
         string.IsNullOrWhiteSpace(_jugadorActual?.Nombre) ? porDefecto : _jugadorActual.Nombre;
 
-    private string NombreOnline => NombreOnlineCon(_rolOnline == "guest" ? "Invitado" : "Anfitrión");
+    private string TextoListo =>
+        !EnSala ? "Crea o únete a una sala"
+        : !RivalPresente ? "Esperando rival…"
+        : EnJuegoOnline ? "Partido en juego"
+        : YoListo ? $"Esperando a {Rival!.Nombre}… (cancelar)"
+        : _hud.Phase == "gameover" ? "¡Revancha!" : "¡Estoy listo!";
 
-    private bool PuedeEmpezar => _modo != "online" || (_rolOnline == "host" && _rivalConectado);
-
-    private string TextoBotonPartido =>
-        _modo == "online" && !PuedeEmpezar
-            ? (_rolOnline == "guest" ? "El anfitrión inicia el partido" : _rolOnline == "host" ? "Esperando rival…" : "Crea o únete a una sala")
-            : (_hud.Phase == "idle" ? "Empezar partido" : "Reiniciar partido");
-
-    private string EstadoOnlineTexto => _rolOnline switch
+    private string EstadoOnlineTexto
     {
-        "host" when !_rivalConectado => $"Esperando a que tu rival entre con el código {_codigoSala}…",
-        "host" when _hud.Phase is "idle" or "gameover" => $"¡{_rivalNombre} está en la sala! Dale a «Empezar partido».",
-        "host" => $"Jugando contra {_rivalNombre}.",
-        "guest" when _hud.Phase == "idle" => $"Estás en la sala de {_rivalNombre}. Esperando a que empiece el partido…",
-        "guest" when _hud.Phase == "gameover" => $"Esperando a que {_rivalNombre} pida la revancha…",
-        "guest" => $"Jugando contra {_rivalNombre}.",
-        _ => "Crea una sala o únete con un código desde el panel de la derecha."
-    };
+        get
+        {
+            if (!EnSala) return "Crea una sala o únete con un código desde el panel de la derecha.";
+            if (!RivalPresente) return $"Comparte el código {_codigoSala} (o el enlace) con tu rival.";
+            var rival = Rival!;
+            if (!string.IsNullOrEmpty(_sala?.Pausa)) return $"En pausa: {_sala.Pausa}";
+            if (EnJuegoOnline) return $"Jugando contra {rival.Nombre}.";
+            if (!rival.Conectado) return $"{rival.Nombre} se desconectó. Esperando a que vuelva…";
+            if (YoListo && rival.Listo) return "¡Empezando!";
+            if (YoListo) return $"Estás listo. Esperando a que {rival.Nombre} también lo esté…";
+            if (rival.Listo) return $"{rival.Nombre} ya está listo. ¡Dale a «Listo» y empieza el partido!";
+            return "Cuando los dos estén listos empieza el partido.";
+        }
+    }
 
-    public sealed class RespuestaUnionJs
+    private static string EstadoJugadorTexto(JugadorSalaOnline j, bool enJuego) =>
+        !j.Conectado ? "Desconectado" : j.Oculto ? "Fuera de la pestaña" : enJuego ? "Jugando" : j.Listo ? "Listo ✓" : "No listo";
+
+    private static string EstadoJugadorClase(JugadorSalaOnline j, bool enJuego) =>
+        !j.Conectado ? "off" : j.Oculto ? "away" : enJuego || j.Listo ? "ready" : "";
+
+    private static string NombreCancha(string c) => c switch { "clay" => "Arcilla", "hard" => "Pista dura", _ => "Césped" };
+    private static string NombreAmbiente(string a) => a switch { "sunset" => "Tarde de otoño", "lluvia" => "Lluvia", _ => "Día" };
+
+    public sealed class SalaOnlineInfo
+    {
+        public string Codigo { get; set; } = "";
+        public int TuSlot { get; set; }
+        public JugadorSalaOnline?[] Jugadores { get; set; } = [];
+        public string Cancha { get; set; } = "grass";
+        public string Ambiente { get; set; } = "day";
+        public int Juegos { get; set; } = 3;
+        public bool EnJuego { get; set; }
+        public string? Pausa { get; set; }
+    }
+
+    public sealed class JugadorSalaOnline
+    {
+        public string Nombre { get; set; } = "";
+        public bool Conectado { get; set; }
+        public bool Listo { get; set; }
+        public bool Oculto { get; set; }
+    }
+
+    public sealed class RespuestaSalaJs
     {
         public bool Ok { get; set; }
         public string? Error { get; set; }
         public string? Codigo { get; set; }
-        public string? RivalNombre { get; set; }
+        public int Slot { get; set; }
     }
 
     protected override async Task OnInitializedAsync()
@@ -563,6 +671,32 @@
         {
             _rankingTenis = [];
         }
+
+        await RefrescarOnlineAsync();
+    }
+
+    private async Task RefrescarOnlineAsync()
+    {
+        try
+        {
+            _rankingOnline = await RankingService.ObtenerRankingOnlineAsync();
+            _partidasOnline = await RankingService.ObtenerUltimasPartidasOnlineAsync();
+        }
+        catch
+        {
+            _rankingOnline = [];
+            _partidasOnline = [];
+        }
+    }
+
+    private void AlActualizarOnlineExterno()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(async () =>
+        {
+            await RefrescarOnlineAsync();
+            if (!_disposed) StateHasChanged();
+        });
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -582,12 +716,14 @@
             await CargarPerfilAsync();
             ActualizarMiMejorTiempo();
             RankingService.RankingTenisActualizado += AlActualizarRankingExterno;
+            RankingService.TenisOnlineActualizado += AlActualizarOnlineExterno;
             await JS.InvokeVoidAsync("tennisGame.updateConfig", CrearConfig());
         }
         catch
         {
         }
 
+        await IniciarOnlineAutomaticoAsync();
         StateHasChanged();
     }
 
@@ -643,7 +779,7 @@
     private string NombreRival() => _modo switch
     {
         "pvp" => "P2 (Local)",
-        "online" => _rivalNombre ?? "Rival",
+        "online" => Rival?.Nombre ?? "Rival",
         _ => "CPU"
     };
 
@@ -661,7 +797,7 @@
         _modo = modo;
         _onlineMensaje = null;
 
-        if (veniaDeOnline && _rolOnline is not null)
+        if (veniaDeOnline && EnSala)
             await SalirSalaAsync();
 
         _enemigoNombre = NombreRival();
@@ -672,6 +808,50 @@
             await JS.InvokeVoidAsync("tennisGame.resetIdle");
     }
 
+    /// <summary>
+    /// Al abrir la página: si veníamos de una sala (recarga) se reconecta; si la URL trae ?sala=XXXXX, se une.
+    /// </summary>
+    private async Task IniciarOnlineAutomaticoAsync()
+    {
+        try
+        {
+            var reanudada = await JS.InvokeAsync<RespuestaSalaJs?>("tennisGame.onlineResume");
+            if (reanudada is { Ok: true })
+            {
+                _modo = "online";
+                EntrarEnSala(reanudada);
+                _onlineMensaje = "Volviste a tu sala.";
+                return;
+            }
+        }
+        catch (JSException)
+        {
+        }
+
+        var codigo = SalaTenisCodigo(SalaQuery);
+        if (codigo.Length > 0)
+        {
+            _modo = "online";
+            _enemigoNombre = NombreRival();
+            await JS.InvokeVoidAsync("tennisGame.updateConfig", CrearConfig());
+            await JS.InvokeVoidAsync("tennisGame.resetIdle");
+            _codigoUnirse = codigo;
+            await UnirseSalaAsync();
+        }
+    }
+
+    private static string SalaTenisCodigo(string? codigo) =>
+        new string((codigo ?? "").Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+
+    private void EntrarEnSala(RespuestaSalaJs res)
+    {
+        _miSlot = res.Slot;
+        _codigoSala = res.Codigo;
+        _copiado = null;
+        _onlineMensaje = null;
+        _enemigoNombre = NombreRival();
+    }
+
     private async Task CrearSalaAsync()
     {
         if (_onlineOcupado) return;
@@ -679,13 +859,9 @@
         _onlineMensaje = null;
         try
         {
-            var codigo = await JS.InvokeAsync<string>("tennisGame.onlineCreate", NombreOnlineCon("Anfitrión"));
-            _rolOnline = "host";
-            _codigoSala = codigo;
-            _rivalNombre = null;
-            _rivalConectado = false;
-            _codigoCopiado = false;
-            _enemigoNombre = NombreRival();
+            var res = await JS.InvokeAsync<RespuestaSalaJs>("tennisGame.onlineCreate", NombreOnlineCon("Anfitrión"), _playerId);
+            if (res.Ok) EntrarEnSala(res);
+            else _onlineMensaje = res.Error ?? "No se pudo crear la sala.";
         }
         catch (JSException)
         {
@@ -704,15 +880,11 @@
         _onlineMensaje = null;
         try
         {
-            var res = await JS.InvokeAsync<RespuestaUnionJs>("tennisGame.onlineJoin", _codigoUnirse.Trim(), NombreOnlineCon("Invitado"));
+            var res = await JS.InvokeAsync<RespuestaSalaJs>("tennisGame.onlineJoin", _codigoUnirse.Trim(), NombreOnlineCon("Invitado"), _playerId);
             if (res.Ok)
             {
-                _rolOnline = "guest";
-                _codigoSala = res.Codigo;
-                _rivalNombre = res.RivalNombre;
-                _rivalConectado = true;
+                EntrarEnSala(res);
                 _codigoUnirse = null;
-                _enemigoNombre = NombreRival();
             }
             else
             {
@@ -735,6 +907,12 @@
             await UnirseSalaAsync();
     }
 
+    private async Task AlternarListoAsync()
+    {
+        if (!PuedeMarcarListo) return;
+        await JS.InvokeVoidAsync("tennisGame.onlineReady", !YoListo);
+    }
+
     private async Task SalirSalaAsync()
     {
         LimpiarSalaOnline();
@@ -749,25 +927,29 @@
 
     private void LimpiarSalaOnline()
     {
-        _rolOnline = null;
+        _sala = null;
+        _miSlot = 0;
         _codigoSala = null;
-        _rivalNombre = null;
-        _rivalConectado = false;
-        _codigoCopiado = false;
+        _copiado = null;
         _enemigoNombre = NombreRival();
     }
 
-    private async Task CopiarCodigoAsync()
+    private Task CopiarCodigoAsync() => CopiarAsync(_codigoSala, "codigo");
+
+    private Task CopiarEnlaceAsync() =>
+        CopiarAsync(string.IsNullOrEmpty(_codigoSala) ? null : $"{Navigation.BaseUri}tenis?sala={_codigoSala}", "enlace");
+
+    private async Task CopiarAsync(string? texto, string que)
     {
-        if (string.IsNullOrEmpty(_codigoSala)) return;
+        if (string.IsNullOrEmpty(texto)) return;
         try
         {
-            await JS.InvokeVoidAsync("navigator.clipboard.writeText", _codigoSala);
-            _codigoCopiado = true;
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", texto);
+            _copiado = que;
         }
         catch (JSException)
         {
-            _onlineMensaje = "No se pudo copiar: el código es " + _codigoSala;
+            _onlineMensaje = $"No se pudo copiar. Cópialo a mano: {texto}";
         }
     }
 
@@ -776,28 +958,51 @@
     {
         switch (tipo)
         {
-            case "rival_unido":
-                _rivalNombre = string.IsNullOrWhiteSpace(dato) ? "Rival" : dato;
-                _rivalConectado = true;
-                _onlineMensaje = null;
+            case "sala":
+                if (!string.IsNullOrEmpty(dato))
+                {
+                    var info = JsonSerializer.Deserialize<SalaOnlineInfo>(dato, JsonWeb);
+                    if (info is not null)
+                    {
+                        _sala = info;
+                        _miSlot = info.TuSlot;
+                        _codigoSala = info.Codigo;
+                        _cancha = info.Cancha;
+                        _ambiente = info.Ambiente;
+                        _juegosMeta = info.Juegos;
+                        if (RivalPresente && _onlineMensaje is not null && _onlineMensaje.StartsWith("Tu rival", StringComparison.Ordinal))
+                            _onlineMensaje = null;
+                    }
+                }
                 break;
             case "rival_salio":
-                _rivalNombre = null;
-                _rivalConectado = false;
-                _onlineMensaje = "Tu rival salió de la sala. El código sigue activo para que entre otra persona.";
+                _onlineMensaje = $"{dato ?? "Tu rival salió de la sala."} El código sigue activo para que entre otra persona.";
                 break;
-            case "anfitrion_salio":
+            case "sala_cerrada":
                 LimpiarSalaOnline();
-                _onlineMensaje = "El anfitrión cerró la sala.";
+                _onlineMensaje = dato ?? "La sala se cerró.";
                 break;
             case "desconectado":
                 LimpiarSalaOnline();
-                _onlineMensaje = "Se perdió la conexión con el servidor. La sala se cerró.";
+                _onlineMensaje = "Se perdió la conexión con el servidor y no se pudo recuperar.";
+                break;
+            case "reconectando":
+                _onlineMensaje = "Se cortó la conexión. Reconectando…";
+                break;
+            case "reconectado":
+                _onlineMensaje = "¡Reconectado! Seguimos.";
                 break;
         }
 
         _enemigoNombre = NombreRival();
         await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task AplicarConfigAsync()
+    {
+        await JS.InvokeVoidAsync("tennisGame.updateConfig", CrearConfig());
+        if (_modo == "online" && _miSlot == 1 && !EnJuegoOnline)
+            await JS.InvokeVoidAsync("tennisGame.onlineConfigure", _cancha, _ambiente, _juegosMeta);
     }
 
     private async Task CambiarDificultad(string diff)
@@ -808,20 +1013,23 @@
 
     private async Task CambiarCancha(string cancha)
     {
+        if (ConfigBloqueada) return;
         _cancha = cancha;
-        await JS.InvokeVoidAsync("tennisGame.updateConfig", CrearConfig());
+        await AplicarConfigAsync();
     }
 
     private async Task CambiarAmbiente(string ambiente)
     {
+        if (ConfigBloqueada) return;
         _ambiente = ambiente;
-        await JS.InvokeVoidAsync("tennisGame.updateConfig", CrearConfig());
+        await AplicarConfigAsync();
     }
 
     private async Task CambiarJuegos(int juegos)
     {
+        if (ConfigBloqueada) return;
         _juegosMeta = juegos;
-        await JS.InvokeVoidAsync("tennisGame.updateConfig", CrearConfig());
+        await AplicarConfigAsync();
     }
 
     private async Task AlternarSonido()
@@ -845,7 +1053,7 @@
     {
         if (_hud.Phase == "idle")
         {
-            if (PuedeEmpezar)
+            if (_modo != "online")
                 await EmpezarPartido();
             return;
         }
@@ -1014,6 +1222,7 @@
     {
         _disposed = true;
         RankingService.RankingTenisActualizado -= AlActualizarRankingExterno;
+        RankingService.TenisOnlineActualizado -= AlActualizarOnlineExterno;
         if (_jsInicializado)
         {
             try

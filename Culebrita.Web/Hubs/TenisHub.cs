@@ -1,100 +1,51 @@
-using System.Text.Json;
-using Culebrita.Web.Services;
+using Culebrita.Web.Services.Tenis;
 using Microsoft.AspNetCore.SignalR;
 
 namespace Culebrita.Web.Hubs;
 
 /// <summary>
-/// Hub del tenis online. El servidor NO simula el partido: solo empareja por código y
-/// reenvía mensajes entre los dos navegadores.
-///   - Anfitrión → invitado: "Estado" (foto del partido ~30 veces por segundo).
-///   - Invitado → anfitrión: "Entrada" (posición de su jugadora y golpes).
+/// Hub del tenis online. Es solo la "puerta": toda la lógica vive en <see cref="SalaTenisService"/>.
+///
+/// Cliente → servidor: CrearSala, UnirseSala, Reconectar, SalirSala, Listo, Configurar,
+///                     Visibilidad, Posicion (~30/s), Accion (golpes), Latencia.
+/// Servidor → cliente: "Estado" (foto del partido ~30/s), "Sala" (lobby), "RivalSalio", "SalaCerrada".
 /// </summary>
-public sealed class TenisHub(SalaTenisService salas, ILogger<TenisHub> logger) : Hub
+public sealed class TenisHub(SalaTenisService salas) : Hub
 {
-    private const int MaxNombre = 24;
+    public Task<RespuestaSala> CrearSala(string? nombre, string? playerId) =>
+        salas.CrearAsync(Context.ConnectionId, nombre, playerId);
 
-    public sealed record RespuestaUnion(bool Ok, string? Error, string? Codigo, string? RivalNombre);
+    public Task<RespuestaSala> UnirseSala(string? codigo, string? nombre, string? playerId) =>
+        salas.UnirseAsync(Context.ConnectionId, codigo, nombre, playerId);
 
-    public async Task<string> CrearSala(string? nombre)
+    public Task<RespuestaSala> Reconectar(string? codigo, string? token) =>
+        salas.ReconectarAsync(Context.ConnectionId, codigo, token);
+
+    public Task SalirSala() => salas.SalirAsync(Context.ConnectionId);
+
+    public Task Listo(bool listo) => salas.MarcarListoAsync(Context.ConnectionId, listo);
+
+    public Task Configurar(string? cancha, string? ambiente, int juegos) =>
+        salas.ConfigurarAsync(Context.ConnectionId, cancha, ambiente, juegos);
+
+    public Task Visibilidad(bool oculta) => salas.VisibilidadAsync(Context.ConnectionId, oculta);
+
+    public void Posicion(int seq, double x, double y, double vx, double vy) =>
+        salas.Posicion(Context.ConnectionId, seq, x, y, vx, vy);
+
+    public void Accion(int id, double tx, double ty, bool potente, double bx, double by, double bz) =>
+        salas.Accion(Context.ConnectionId, id, tx, ty, potente, bx, by, bz);
+
+    /// <summary>El cliente mide su RTT con esta llamada y lo reporta en la siguiente.</summary>
+    public long Latencia(int rttMs)
     {
-        await SalirInternoAsync();
-        var sala = salas.Crear(Context.ConnectionId, LimpiarNombre(nombre));
-        logger.LogInformation("Sala de tenis {Codigo} creada", sala.Codigo);
-        return sala.Codigo;
+        if (rttMs > 0) salas.Latencia(Context.ConnectionId, rttMs);
+        return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     }
-
-    public async Task<RespuestaUnion> UnirseSala(string? codigo, string? nombre)
-    {
-        var codigoLimpio = SalaTenisService.NormalizarCodigo(codigo);
-        if (codigoLimpio.Length == 0)
-            return new(false, "Escribe el código de la sala.", null, null);
-
-        var actual = salas.ObtenerPorConexion(Context.ConnectionId);
-        if (actual is not null && !string.Equals(actual.Codigo, codigoLimpio, StringComparison.OrdinalIgnoreCase))
-            await SalirInternoAsync();
-
-        var nombreLimpio = LimpiarNombre(nombre);
-        var (resultado, sala) = salas.Unirse(codigoLimpio, Context.ConnectionId, nombreLimpio);
-
-        switch (resultado)
-        {
-            case ResultadoUnion.NoExiste:
-                return new(false, "No existe ninguna sala con ese código.", null, null);
-            case ResultadoUnion.Llena:
-                return new(false, "Esa sala ya tiene dos jugadores.", null, null);
-            case ResultadoUnion.EsTuSala:
-                return new(false, "Esa es tu propia sala: pásale el código a tu rival.", null, null);
-        }
-
-        await Clients.Client(sala!.AnfitrionConexionId).SendAsync("RivalUnido", nombreLimpio);
-        return new(true, null, sala.Codigo, sala.AnfitrionNombre);
-    }
-
-    /// <summary>Anfitrión → invitado. Se reenvía tal cual, sin deserializar el contenido.</summary>
-    public Task EnviarEstado(JsonElement estado)
-    {
-        var sala = salas.ObtenerPorConexion(Context.ConnectionId);
-        if (sala is null || sala.AnfitrionConexionId != Context.ConnectionId || sala.InvitadoConexionId is not { } invitado)
-            return Task.CompletedTask;
-
-        return Clients.Client(invitado).SendAsync("Estado", estado);
-    }
-
-    /// <summary>Invitado → anfitrión.</summary>
-    public Task EnviarEntrada(JsonElement entrada)
-    {
-        var sala = salas.ObtenerPorConexion(Context.ConnectionId);
-        if (sala is null || sala.InvitadoConexionId != Context.ConnectionId)
-            return Task.CompletedTask;
-
-        return Clients.Client(sala.AnfitrionConexionId).SendAsync("Entrada", entrada);
-    }
-
-    public Task SalirSala() => SalirInternoAsync();
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
-        await SalirInternoAsync();
+        await salas.DesconectadoAsync(Context.ConnectionId);
         await base.OnDisconnectedAsync(exception);
-    }
-
-    private async Task SalirInternoAsync()
-    {
-        var (sala, eraAnfitrion, avisarA) = salas.Salir(Context.ConnectionId);
-        if (sala is null) return;
-
-        if (eraAnfitrion)
-            logger.LogInformation("Sala de tenis {Codigo} cerrada", sala.Codigo);
-
-        if (avisarA is not null)
-            await Clients.Client(avisarA).SendAsync(eraAnfitrion ? "AnfitrionSalio" : "RivalSalio");
-    }
-
-    private static string LimpiarNombre(string? nombre)
-    {
-        var limpio = (nombre ?? "").Trim();
-        if (limpio.Length == 0) return "Invitado";
-        return limpio.Length > MaxNombre ? limpio[..MaxNombre] : limpio;
     }
 }

@@ -24,3 +24,18 @@ CREATE TABLE IF NOT EXISTS tenis_ranking (
 
 CREATE INDEX IF NOT EXISTS idx_tenis_ranking_orden
     ON tenis_ranking (mejor_tiempo_ms ASC, ultima_actualizacion ASC);
+
+CREATE TABLE IF NOT EXISTS tenis_partidas_online (
+    id BIGSERIAL PRIMARY KEY,
+    fecha TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    ganador_id TEXT NULL,
+    ganador_nombre VARCHAR(24) NOT NULL,
+    perdedor_id TEXT NULL,
+    perdedor_nombre VARCHAR(24) NOT NULL,
+    juegos_ganador INTEGER NOT NULL,
+    juegos_perdedor INTEGER NOT NULL,
+    duracion_ms INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_tenis_partidas_online_fecha
+    ON tenis_partidas_online (fecha DESC);
