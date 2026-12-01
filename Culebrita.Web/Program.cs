@@ -1,5 +1,6 @@
 using Culebrita.Web.Components;
 using Culebrita.Web.Services;
+using Microsoft.AspNetCore.HttpOverrides;
 
 CargarArchivoEnv();
 
@@ -21,6 +22,14 @@ builder.Services.AddSignalR(options =>
 builder.Services.AddSingleton<RankingService>();
 
 var app = builder.Build();
+
+var forwardedOptions = new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+};
+forwardedOptions.KnownIPNetworks.Clear();
+forwardedOptions.KnownProxies.Clear();
+app.UseForwardedHeaders(forwardedOptions);
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())

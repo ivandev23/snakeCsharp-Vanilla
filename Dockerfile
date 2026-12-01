@@ -6,10 +6,10 @@ COPY Culebrita.Core/Culebrita.Core.csproj Culebrita.Core/
 COPY Culebrita.Web/Culebrita.Web.csproj Culebrita.Web/
 RUN dotnet restore Culebrita.Web/Culebrita.Web.csproj
 
-# Copiar código fuente y publicar en Release
+# Copiar código fuente y publicar en Release (sin --no-restore para que resuelva _framework/blazor.web.js)
 COPY Culebrita.Core/ Culebrita.Core/
 COPY Culebrita.Web/ Culebrita.Web/
-RUN dotnet publish Culebrita.Web/Culebrita.Web.csproj -c Release -o /app/publish --no-restore
+RUN dotnet publish Culebrita.Web/Culebrita.Web.csproj -c Release -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
