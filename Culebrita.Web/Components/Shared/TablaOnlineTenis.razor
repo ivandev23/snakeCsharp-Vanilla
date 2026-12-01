@@ -1,0 +1,151 @@
+@using Culebrita.Web.Services
+
+<section class="ranking-panel ranking-inline-card" aria-label="Ranking de tenis online">
+    <div class="board-accent-stripe"></div>
+
+    <header class="ranking-modal-header">
+        <div class="ranking-title-group">
+            <svg class="ranking-trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                <use href="@($"{Assets["icons.svg"]}#trophy")" />
+            </svg>
+            <h2 class="ranking-title">Tenis Online (1 vs 1)</h2>
+            <span class="live-pill">
+                <span class="live-dot" aria-hidden="true"></span>
+                <span>EN VIVO • @Partidas.Count</span>
+            </span>
+        </div>
+
+        <div class="ranking-header-actions">
+            @if (JugadorActual is null)
+            {
+                <button type="button" class="btn-primary" @onclick="OnUnirseClick">
+                    Unirme al ranking
+                </button>
+            }
+        </div>
+    </header>
+
+    @if (JugadorActual is null)
+    {
+        <div class="ranking-join-bar">
+            <span class="ranking-join-text">
+                Las victorias online solo suman al ranking si tienes perfil. Las partidas sin perfil aparecen en el historial.
+            </span>
+        </div>
+    }
+
+    <div class="online-tables">
+        <div class="ranking-scroll">
+            <h3 class="online-table-title">Ranking por victorias</h3>
+            @if (Ranking.Count == 0)
+            {
+                <div class="ranking-empty-state">
+                    <svg class="ranking-empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                        <use href="@($"{Assets["icons.svg"]}#trophy")" />
+                    </svg>
+                    <strong>Nadie ha ganado online todavía</strong>
+                    <span>Crea una sala, invita a alguien y estrena el ranking.</span>
+                </div>
+            }
+            else
+            {
+                <div class="ranking-table-head online-head">
+                    <span>POS</span>
+                    <span>JUGADOR</span>
+                    <span class="ranking-col-right">V</span>
+                    <span class="ranking-col-right">D</span>
+                    <span class="ranking-col-right">%</span>
+                </div>
+                <div class="ranking-rows">
+                    @for (var i = 0; i < Ranking.Count; i++)
+                    {
+                        var r = Ranking[i];
+                        var pos = i + 1;
+                        var esMio = r.Id == PlayerId;
+                        var pct = r.Partidas == 0 ? 0 : (int)Math.Round(100.0 * r.Victorias / r.Partidas);
+                        var barClass = pos switch { 1 => "pos-1", 2 => "pos-2", 3 => "pos-3", _ => esMio ? "is-me-bar" : "" };
+
+                        <div class="ranking-row-item online-row @(esMio ? "is-me" : "")">
+                            <div class="pos-cell">
+                                <span class="rank-bar @barClass" aria-hidden="true"></span>
+                                <span class="pos-num">@pos</span>
+                            </div>
+                            <div class="driver-cell">
+                                @if (!string.IsNullOrWhiteSpace(r.FotoDataUrl))
+                                {
+                                    <img class="avatar-circle sm" src="@r.FotoDataUrl" alt="@r.Nombre" />
+                                }
+                                else
+                                {
+                                    <div class="avatar-circle sm">@Inicial(r.Nombre)</div>
+                                }
+                                <div class="driver-name-wrap">
+                                    <span class="driver-name">@r.Nombre</span>
+                                    @if (esMio)
+                                    {
+                                        <span class="me-tag">Tú</span>
+                                    }
+                                </div>
+                            </div>
+                            <span class="pts-cell">@r.Victorias</span>
+                            <span class="gap-cell">@r.Derrotas</span>
+                            <span class="gap-cell">@pct%</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="ranking-scroll">
+            <h3 class="online-table-title">Últimas partidas</h3>
+            @if (Partidas.Count == 0)
+            {
+                <div class="ranking-empty-state">
+                    <strong>Sin partidas todavía</strong>
+                    <span>Aquí saldrá quién le ganó a quién.</span>
+                </div>
+            }
+            else
+            {
+                <ul class="match-list">
+                    @foreach (var p in Partidas)
+                    {
+                        var participe = PlayerId is not null && (p.GanadorId == PlayerId || p.PerdedorId == PlayerId);
+                        <li class="match-item @(participe ? "is-me" : "")">
+                            <span class="match-players">
+                                <strong class="match-winner">@p.GanadorNombre</strong>
+                                <span class="match-vs">venció a</span>
+                                <span>@p.PerdedorNombre</span>
+                            </span>
+                            <span class="match-meta">
+                                <span class="mono-val">@p.JuegosGanador-@p.JuegosPerdedor</span>
+                                <span>• @TablaRankingTenis.FormatearTiempo(p.DuracionMs)</span>
+                                <span>• @Hace(p.Fecha)</span>
+                            </span>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<JugadorRankingOnline> Ranking { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<PartidaOnlineTenis> Partidas { get; set; } = [];
+    [Parameter] public string? PlayerId { get; set; }
+    [Parameter] public JugadorRanking? JugadorActual { get; set; }
+    [Parameter] public EventCallback OnUnirseClick { get; set; }
+
+    private static string Inicial(string? nombre) =>
+        string.IsNullOrWhiteSpace(nombre) ? "?" : nombre.Trim()[0].ToString().ToUpperInvariant();
+
+    private static string Hace(DateTimeOffset fecha)
+    {
+        var d = DateTimeOffset.UtcNow - fecha;
+        if (d.TotalMinutes < 1) return "ahora";
+        if (d.TotalMinutes < 60) return $"hace {(int)d.TotalMinutes} min";
+        if (d.TotalHours < 24) return $"hace {(int)d.TotalHours} h";
+        return $"hace {(int)d.TotalDays} d";
+    }
+}

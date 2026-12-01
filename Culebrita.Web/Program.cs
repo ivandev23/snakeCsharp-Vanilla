@@ -1,6 +1,7 @@
 using Culebrita.Web.Components;
 using Culebrita.Web.Hubs;
 using Culebrita.Web.Services;
+using Culebrita.Web.Services.Tenis;
 using Microsoft.AspNetCore.HttpOverrides;
 
 CargarArchivoEnv();
@@ -19,9 +20,17 @@ builder.Services.AddRazorComponents()
 builder.Services.AddSignalR(options =>
 {
     options.MaximumReceiveMessageSize = 256 * 1024;
+})
+.AddHubOptions<TenisHub>(options =>
+{
+    // Tenis online: detectar caídas rápido (el cliente manda keep-alive cada 4 s y espera 12 s)
+    options.KeepAliveInterval = TimeSpan.FromSeconds(5);
+    options.ClientTimeoutInterval = TimeSpan.FromSeconds(15);
+    options.MaximumReceiveMessageSize = 16 * 1024;
 });
 builder.Services.AddSingleton<RankingService>();
 builder.Services.AddSingleton<SalaTenisService>();
+builder.Services.AddHostedService<TenisLoopService>();
 
 var app = builder.Build();
 

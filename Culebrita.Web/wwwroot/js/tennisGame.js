@@ -225,6 +225,13 @@
         if (tag === "INPUT" || tag === "TEXTAREA") return;
         e.preventDefault();
     };
+
+    // Tras hacer clic en un botón se le quita el foco: así Espacio/Enter no lo vuelven a pulsar
+    // (p. ej. "Reiniciar partido") mientras juegas con el teclado.
+    const blurClickedButton = (e) => {
+        const btn = e.target?.closest?.("button");
+        if (btn) setTimeout(() => btn.blur(), 0);
+    };
     let rafId = null;
     let lastTime = 0;
 
@@ -250,33 +257,31 @@
     const touchState = { dx: 0, dy: 0, swing: false, smash: false };
     const cursorAim = { active: false, x: 0, y: -0.72 };
 
-    // ===== Multijugador online (SignalR) =====
-    // El ANFITRIÓN es P1 y corre toda la física. El INVITADO es P2: manda su posición y sus golpes,
-    // y recibe "fotos" del partido que dibuja espejadas (para verse siempre abajo).
-    const NET_SEND_INTERVAL = 1 / 30;      // ~30 envíos por segundo
-    const REMOTE_SWING_HISTORY = 0.22;     // compensación de lag: segundos hacia atrás que se revisan
-    const REMOTE_SWING_PENDING = 0.16;     // segundos que un golpe remoto espera a que llegue la pelota
+    // Estado del multijugador online (ver sección MULTIJUGADOR ONLINE más abajo)
     const online = {
         connection: null,
-        role: null,            // null | "host" | "guest"
+        slot: null,          // 1 (anfitrión, abajo en el mundo) | 2 (invitado) | null
         code: null,
-        opponentName: null,
-        opponentPresent: false,
+        token: null,
+        room: null,
+        seq: -1,
+        actionId: 0,
+        pred: null,          // golpe propio predicho esperando confirmación
+        predictedIds: new Set(),
+        opT: null,           // última posición conocida del rival
+        paused: null,
+        frozen: false,
+        rtt: 0.08,
+        pingTimer: null,
         sendTimer: 0,
-        pendingEvents: [],     // host: sonidos/partículas a reproducir en el invitado
-        remote: null,          // host: última posición recibida del invitado
-        remoteSwing: null,     // host: golpe del invitado esperando a la pelota
-        ballHistory: [],       // host: posiciones recientes de la pelota
-        lastSnap: null,        // guest: última foto recibida
-        hudSig: ""
+        hudSig: "",
+        lastBounceAt: 0,
+        names: null,
+        pendingRoom: null
     };
-    const isOnline = () => config.mode === "online" && online.role !== null;
-    const isHost = () => isOnline() && online.role === "host";
-    const isGuest = () => isOnline() && online.role === "guest";
+    const isOnline = () => config.mode === "online" && online.slot !== null;
     // Apuntado con cursor: contra la CPU y en online (cada quien con su ratón)
-    const usesCursorAim = () => config.mode === "cpu" || config.mode === "online";
-    // Un único jugador local: se aceptan WASD y Flechas indistintamente
-    const singleLocalPlayer = () => config.mode !== "pvp";
+    const usesCursorAim = () => config.mode !== "pvp";
 
     let config = {
         mode: "cpu",        // "cpu" | "pvp" | "online"
@@ -541,15 +546,7 @@
         }
     }
 
-    const r3 = (v) => Math.round(v * 1000) / 1000;
-
-    // Anfitrión: guarda un evento (sonido/partícula) para reproducirlo también en el invitado
-    function netEv(...ev) {
-        if (isHost() && online.opponentPresent) online.pendingEvents.push(ev);
-    }
-
     function sfxToss() {
-        netEv("toss");
         const ac = ensureAudio();
         if (!ac || muted) return;
         playPianoNote(523.25, 0.18, 0.12, 0, sfxBus);
@@ -557,7 +554,6 @@
     }
 
     function sfxHit(isSmash = false) {
-        netEv("hit", isSmash ? 1 : 0);
         const ac = ensureAudio();
         if (!ac || !sfxBus || muted) return;
         const now = ac.currentTime;
@@ -584,7 +580,6 @@
     }
 
     function sfxBounce() {
-        netEv("bounce");
         const ac = ensureAudio();
         if (!ac || !sfxBus || muted) return;
         const now = ac.currentTime;
@@ -602,7 +597,6 @@
     }
 
     function sfxNet() {
-        netEv("net");
         const ac = ensureAudio();
         if (!ac || !sfxBus || muted) return;
         const now = ac.currentTime;
@@ -675,7 +669,6 @@
     }
 
     function sfxPoint(wonByP1, isGame = false) {
-        netEv("point", wonByP1 ? 1 : 0, isGame ? 1 : 0);
         sfxWhistle(isGame);
         swellCrowd(isGame ? 0.30 : 0.23, isGame ? 1500 : 1100);
 
@@ -689,7 +682,6 @@
     }
 
     function sfxVictory() {
-        netEv("victory");
         sfxWhistle(true);
         swellCrowd(0.34, 2400);
         const fanfare = [523.25, 659.25, 783.99, 1046.50, 1318.51];
@@ -734,8 +726,7 @@
             cpuServeDelay: 0.75,
             cpuReactionTimer: 0,
             cpuAimError: 0,
-            rallyHits: 0,
-            resetSeq: 0 // online: sube cada vez que el anfitrión recoloca a las jugadoras
+            rallyHits: 0
         };
     }
 
@@ -803,7 +794,6 @@
     }
 
     function spawnDust(cx, cy, color = "#f8f4e8", count = 5) {
-        netEv("dust", r3(cx), r3(cy), color, count);
         const p = project(cx, cy, 0);
         for (let i = 0; i < count; i++) {
             state.particles.push({
@@ -842,9 +832,6 @@
             isSmash: false
         };
         state.phase = "serve_wait";
-        state.resetSeq = (state.resetSeq || 0) + 1;
-        online.ballHistory.length = 0;
-        online.remoteSwing = null;
         state.cpuServeDelay = 0.65;
         p1DemoServeDelay = 0.55;
         state.rallyHits = 0;
@@ -858,7 +845,7 @@
         sfxToss();
     }
 
-    function executeServe(playerNum, isSmash = false, aimTarget = null) {
+    function executeServe(playerNum, isSmash = false) {
         const serverObj = playerNum === 1 ? state.p1 : state.p2;
         const b = state.ball;
         const sweet = b.z >= 18 && b.z <= 36;
@@ -873,11 +860,6 @@
         if (playerNum === 1 && usesCursorAim() && cursorAim.active) {
             targetX = cursorAim.x;
             targetY = Math.max(-0.92, Math.min(-0.22, cursorAim.y));
-        } else if (aimTarget) {
-            targetX = aimTarget.x;
-            targetY = playerNum === 1
-                ? Math.max(-0.92, Math.min(-0.22, aimTarget.y))
-                : Math.max(0.22, Math.min(0.92, aimTarget.y));
         }
 
         const speedY = fast ? 2.45 : 1.88;
@@ -949,18 +931,13 @@
             state.winner = winnerNum;
             stopAllMusic();
             const p1Name = config.jugador1Name || "P1";
-            if (config.mode === "online") {
-                const name = winnerNum === 1 ? p1Name : (online.opponentName || "P2");
-                showCallout(`¡CAMPEÓN ${name}!`, "#ffe66d", 3.0);
-            } else {
-                showCallout(winnerNum === 1 ? `¡CAMPEÓN ${p1Name}!` : "¡FIN DEL SET!", "#ffe66d", 3.0);
-            }
+            showCallout(winnerNum === 1 ? `¡CAMPEÓN ${p1Name}!` : "¡FIN DEL SET!", "#ffe66d", 3.0);
             sfxVictory();
         } else {
             state.phase = "point_pause";
             state.pauseTimer = gameWon ? 1.55 : 1.15;
             const p1Name = config.jugador1Name || "P1";
-            const p2Name = config.mode === "online" ? (online.opponentName || "P2") : "P2";
+            const p2Name = "P2";
             const winnerLabel = winnerNum === 1 ? p1Name : p2Name;
             const label = gameWon
                 ? `¡JUEGO ${winnerLabel}!`
@@ -972,37 +949,34 @@
         pushHud();
     }
 
-    function inReach(playerNum, player, bx, by, bz) {
-        const onMySide = playerNum === 1 ? by > -0.15 : by < 0.15;
-        return onMySide && Math.abs(bx - player.x) <= 0.25 && Math.abs(by - player.y) <= 0.26 && bz <= 34;
-    }
-
-    function trySwing(playerNum, isSmash, aimX, aimY, opts = {}) {
+    function trySwing(playerNum, isSmash, aimX, aimY) {
         const player = playerNum === 1 ? state.p1 : state.p2;
-        if (player.swingTimer > 0.08) return false;
+        if (player.swingTimer > 0.08) return;
 
         if (state.phase === "serve_wait" && state.server === playerNum) {
             startServeToss();
-            return true;
+            return;
         }
         if (state.phase === "serve_toss" && state.server === playerNum) {
             if (state.ball.z >= 10) {
-                executeServe(playerNum, isSmash, opts.aim || null);
+                executeServe(playerNum, isSmash);
             }
-            return true;
+            return;
         }
-        if (state.phase !== "rally") return false;
+        if (state.phase !== "rally") return;
 
         player.swingTimer = 0.22;
         player.swingSide = state.ball.x >= player.x ? 1 : -1;
 
         const b = state.ball;
         // Solo golpea si la pelota viene hacia este lado o está cerca de su raqueta
-        // (opts.skipReach: el anfitrión ya validó el alcance con el historial de la pelota)
-        if (!opts.skipReach && !inReach(playerNum, player, b.x, b.y, b.z)) {
-            return false;
+        const onMySide = playerNum === 1 ? b.y > -0.15 : b.y < 0.15;
+        const reachX = 0.25;
+        const reachY = 0.26;
+        if (!onMySide || Math.abs(b.x - player.x) > reachX || Math.abs(b.y - player.y) > reachY || b.z > 34) {
+            return;
         }
-        if (b.lastHitter === playerNum) return false;
+        if (b.lastHitter === playerNum) return;
 
         // Dirección objetivo: cursor para P1 en modo CPU, o teclado/toque
         let targetX = Math.max(-0.74, Math.min(0.74, aimX * 0.68 + (b.x - player.x) * 0.85));
@@ -1010,11 +984,6 @@
         if (playerNum === 1 && usesCursorAim() && cursorAim.active) {
             targetX = cursorAim.x;
             targetY = cursorAim.y;
-        } else if (opts.aim) {
-            targetX = Math.max(-0.76, Math.min(0.76, opts.aim.x));
-            targetY = playerNum === 1
-                ? Math.max(-0.98, Math.min(-0.14, opts.aim.y))
-                : Math.max(0.14, Math.min(0.98, opts.aim.y));
         } else {
             const depthBias = aimY; // -1 arriba (profundo para P1), +1 abajo (dejada)
             if ((playerNum === 1 && depthBias > 0.2) || (playerNum === 2 && depthBias < -0.2)) {
@@ -1039,7 +1008,6 @@
 
         sfxHit(isSmash);
         spawnDust(b.x, b.y, isSmash ? "#ffe66d" : "#a7f3d0", isSmash ? 7 : 4);
-        return true;
     }
 
     function updatePlayer(p, dx, dy, dt, minY, maxY) {
@@ -1155,16 +1123,28 @@
     }
 
     // =====================================================================
-    //  MULTIJUGADOR ONLINE
+    //  MULTIJUGADOR ONLINE — el SERVIDOR simula el partido (árbitro).
+    //  Cada cliente:
+    //    · mueve a su jugadora en local y manda su posición (~30/s),
+    //    · PREDICE sus golpes/saques al instante (sin esperar al servidor),
+    //    · dibuja la pelota extrapolando la última foto del servidor con la misma física,
+    //    · se ve siempre abajo: el jugador 2 recibe todo espejado (x → -x, y → -y).
     // =====================================================================
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const r3 = (v) => Math.round(v * 1000) / 1000;
+    const ONLINE_SESSION_KEY = "tenis_online_sesion";
+    const ONLINE_SEND_INTERVAL = 1 / 30;
+    const PREDICTION_TIMEOUT_MS = 1500;
+
+    // Mundo ⇄ vista: para el jugador 2 se invierten x e y (la misma función sirve en ambos sentidos)
+    const flip = (v) => (online.slot === 2 ? -v : v);
+    const viewNum = (n) => (n === 0 ? 0 : n === online.slot ? 1 : 2);
 
     function notifyOnline(type, data = null) {
         if (!dotNetRef) return;
         dotNetRef.invokeMethodAsync("OnOnlineEvent", type, data).catch(() => {});
     }
 
-    // Vuelve a la pantalla de inicio del partido (fase "idle") sin tocar la configuración
     function resetToIdle() {
         if (!state || demoMode) return;
         state = createInitialState();
@@ -1175,72 +1155,113 @@
         pushHud();
     }
 
-    function resetOnlineSession() {
-        online.role = null;
-        online.code = null;
-        online.opponentName = null;
-        online.opponentPresent = false;
-        online.sendTimer = 0;
-        online.pendingEvents = [];
-        online.remote = null;
-        online.remoteSwing = null;
-        online.ballHistory = [];
-        online.lastSnap = null;
-        online.hudSig = "";
+    function saveOnlineSession() {
+        try {
+            sessionStorage.setItem(ONLINE_SESSION_KEY, JSON.stringify({ code: online.code, token: online.token }));
+        } catch { }
     }
 
-    function sendToHub(method, payload) {
+    function loadOnlineSession() {
+        try {
+            const raw = sessionStorage.getItem(ONLINE_SESSION_KEY);
+            const data = raw ? JSON.parse(raw) : null;
+            return data && data.code && data.token ? data : null;
+        } catch {
+            return null;
+        }
+    }
+
+    function clearOnlineSession() {
+        try { sessionStorage.removeItem(ONLINE_SESSION_KEY); } catch { }
+    }
+
+    function resetOnlineFields() {
+        online.slot = null;
+        online.code = null;
+        online.token = null;
+        online.room = null;
+        online.seq = -1;
+        online.pred = null;
+        online.predictedIds.clear();
+        online.opT = null;
+        online.paused = null;
+        online.frozen = false;
+        online.sendTimer = 0;
+        online.hudSig = "";
+        online.lastBounceAt = 0;
+        online.pendingRoom = null;
+        if (online.pingTimer) {
+            clearInterval(online.pingTimer);
+            online.pingTimer = null;
+        }
+    }
+
+    // Cierra la sesión online local (no avisa al servidor)
+    function endOnlineSession() {
+        resetOnlineFields();
+        clearOnlineSession();
+        stopAllMusic();
+        resetToIdle();
+    }
+
+    function measureLatency() {
         const conn = online.connection;
         if (!conn || conn.state !== "Connected") return;
-        conn.send(method, payload).catch(() => {});
+        const t0 = performance.now();
+        conn.invoke("Latencia", Math.round(online.rtt * 1000))
+            .then(() => {
+                const rtt = (performance.now() - t0) / 1000;
+                online.rtt = online.rtt * 0.6 + rtt * 0.4;
+            })
+            .catch(() => {});
     }
 
     async function ensureConnection() {
         if (online.connection && online.connection.state === "Connected") return online.connection;
         if (!window.signalR) throw new Error("No se cargó el cliente de SignalR.");
 
-        // Sin reconexión automática: la sala está ligada a la conexión, si se cae se cierra.
         const conn = new window.signalR.HubConnectionBuilder()
             .withUrl("/hubs/tenis")
+            .withAutomaticReconnect([0, 700, 1500, 3000, 5000, 8000])
             .configureLogging(window.signalR.LogLevel.Warning)
             .build();
+        conn.serverTimeoutInMilliseconds = 12000;
+        conn.keepAliveIntervalInMilliseconds = 4000;
 
-        conn.on("Estado", (snap) => guestApplySnapshot(snap));
-        conn.on("Entrada", (msg) => hostOnRemoteInput(msg));
-
-        conn.on("RivalUnido", (name) => {
-            if (online.role !== "host") return;
-            online.opponentName = name || "Rival";
-            online.opponentPresent = true;
-            resetToIdle();
-            notifyOnline("rival_unido", online.opponentName);
+        conn.on("Estado", (snap) => applySnapshot(snap));
+        conn.on("Sala", (info) => applyRoomInfo(info));
+        conn.on("RivalSalio", (msg) => notifyOnline("rival_salio", msg));
+        conn.on("SalaCerrada", (msg) => {
+            endOnlineSession();
+            notifyOnline("sala_cerrada", msg);
         });
 
-        conn.on("RivalSalio", () => {
-            if (online.role !== "host") return;
-            online.opponentName = null;
-            online.opponentPresent = false;
-            stopAllMusic();
-            resetToIdle();
-            notifyOnline("rival_salio");
+        conn.onreconnecting(() => {
+            if (online.slot) notifyOnline("reconectando");
         });
 
-        conn.on("AnfitrionSalio", () => {
-            if (online.role !== "guest") return;
-            resetOnlineSession();
-            stopAllMusic();
-            resetToIdle();
-            notifyOnline("anfitrion_salio");
+        conn.onreconnected(async () => {
+            if (!online.code || !online.token) return;
+            try {
+                const res = await conn.invoke("Reconectar", online.code, online.token);
+                if (res && res.ok) {
+                    notifyOnline("reconectado");
+                    conn.send("Visibilidad", document.hidden).catch(() => {});
+                } else {
+                    endOnlineSession();
+                    notifyOnline("sala_cerrada", (res && res.error) || "La sala ya no existe.");
+                }
+            } catch {
+                endOnlineSession();
+                notifyOnline("desconectado");
+            }
         });
 
         conn.onclose(() => {
             if (online.connection !== conn) return; // cierre voluntario
             online.connection = null;
-            const hadRoom = online.role !== null;
-            resetOnlineSession();
-            if (hadRoom) {
-                stopAllMusic();
-                resetToIdle();
+            if (online.slot) {
+                endOnlineSession();
                 notifyOnline("desconectado");
             }
         });
@@ -1250,221 +1271,260 @@
         return conn;
     }
 
+    function startOnlineSession(res) {
+        const pending = online.pendingRoom;
+        resetOnlineFields();
+        online.pendingRoom = pending;
+        online.code = res.codigo;
+        online.slot = res.slot;
+        online.token = res.token;
+        online.actionId = 0;
+        config.mode = "online";
+        cursorAim.active = false;
+        saveOnlineSession();
+        resetToIdle();
+        measureLatency();
+        online.pingTimer = setInterval(measureLatency, 2000);
+        sendToHub("Visibilidad", document.hidden);
+
+        const earlyRoom = online.pendingRoom;
+        online.pendingRoom = null;
+        if (earlyRoom && earlyRoom.codigo === online.code) applyRoomInfo(earlyRoom);
+    }
+
     async function leaveOnline() {
         const conn = online.connection;
-        const hadRoom = online.role !== null;
-        resetOnlineSession();
+        const hadRoom = online.slot !== null;
+        resetOnlineFields();
+        clearOnlineSession();
         online.connection = null;
-        if (hadRoom) resetToIdle();
+        if (hadRoom) {
+            stopAllMusic();
+            resetToIdle();
+        }
         if (conn) {
             try { await conn.invoke("SalirSala"); } catch { }
             try { await conn.stop(); } catch { }
         }
     }
 
-    // ---------- ANFITRIÓN ----------
-
-    function hostOnRemoteInput(msg) {
-        if (!isHost() || !state || !msg) return;
-        if (msg.t === "p") {
-            online.remote = msg;
-        } else if (msg.t === "sw") {
-            const sw = {
-                smash: !!msg.sm,
-                dx: Number(msg.dx) || 0,
-                dy: Number(msg.dy) || 0,
-                aim: (typeof msg.ax === "number" && typeof msg.ay === "number") ? { x: msg.ax, y: msg.ay } : null,
-                ttl: REMOTE_SWING_PENDING
-            };
-            online.remoteSwing = resolveRemoteSwing(sw) ? null : sw;
-        }
+    function sendToHub(method, ...args) {
+        const conn = online.connection;
+        if (!conn || conn.state !== "Connected") return;
+        conn.send(method, ...args).catch(() => {});
     }
 
-    // Intenta aplicar el golpe del invitado. Devuelve true si ya no hay que seguir esperando.
-    function resolveRemoteSwing(sw) {
-        const ph = state.phase;
-        if (ph === "serve_wait" || ph === "serve_toss") {
-            if (state.server === 2) trySwing(2, sw.smash, sw.dx, sw.dy, { aim: sw.aim });
-            return true;
-        }
-        if (ph !== "rally") return true;
+    const publicResult = (res) => ({
+        ok: !!(res && res.ok),
+        error: (res && res.error) || null,
+        codigo: (res && res.codigo) || null,
+        slot: (res && res.slot) || 0
+    });
 
-        const b = state.ball;
-        const p2 = state.p2;
-        if (b.lastHitter === 2) return false;
+    // ---------- Mensajes del servidor ----------
 
-        // Compensación de lag: el invitado ve la pelota un poco "en el pasado", así que también
-        // vale si estuvo a su alcance en los últimos ~0.2 s.
-        const reachable = inReach(2, p2, b.x, b.y, b.z)
-            || online.ballHistory.some(h => h.lh !== 2 && inReach(2, p2, h.x, h.y, h.z));
-        if (!reachable) return false;
-        return trySwing(2, sw.smash, sw.dx, sw.dy, { aim: sw.aim, skipReach: true });
-    }
-
-    function updateRemotePlayer(dt) {
-        const p2 = state.p2;
-        if (p2.swingTimer > 0) p2.swingTimer = Math.max(0, p2.swingTimer - dt);
-        if (state.phase === "idle" || state.phase === "gameover") {
-            p2.vx = 0; p2.vy = 0; p2.animTimer = 0;
+    function applyRoomInfo(info) {
+        if (!info) return;
+        if (!online.slot) {
+            // Llegó antes de que terminara CrearSala/UnirseSala: se aplica al empezar la sesión
+            online.pendingRoom = info;
             return;
         }
+        online.room = info;
+        online.slot = info.tuSlot || online.slot;
 
-        const r = online.remote;
-        if (r && r.s === state.resetSeq) {
-            if (state.phase === "serve_wait" && state.server === 2) {
-                p2.x = clamp(Number(r.x) || 0, -0.92, 0.92);
-                p2.vx = 0; p2.vy = 0;
-                state.ball.x = p2.x;
-            } else {
-                p2.x = clamp(Number(r.x) || 0, -1.12, 1.12);
-                p2.y = clamp(Number(r.y) || 0, -1.12, -0.18);
-                p2.vx = clamp(Number(r.vx) || 0, -2, 2);
-                p2.vy = clamp(Number(r.vy) || 0, -2, 2);
-            }
-        } else {
-            p2.vx = 0; p2.vy = 0;
-        }
-        const moving = Math.abs(p2.vx) > 0.08 || Math.abs(p2.vy) > 0.08;
-        p2.animTimer = moving ? p2.animTimer + dt * 13 : 0;
-
-        // Historial corto de la pelota para la compensación de lag
-        const hist = online.ballHistory;
-        for (const h of hist) h.age += dt;
-        while (hist.length && hist[0].age > REMOTE_SWING_HISTORY) hist.shift();
-        if (state.phase === "rally") {
-            const b = state.ball;
-            hist.push({ x: b.x, y: b.y, z: b.z, lh: b.lastHitter, age: 0 });
-        }
-
-        // Golpe del invitado que llegó un pelín antes que la pelota
-        const sw = online.remoteSwing;
-        if (sw) {
-            sw.ttl -= dt;
-            if (resolveRemoteSwing(sw)) {
-                online.remoteSwing = null;
-            } else if (sw.ttl <= 0) {
-                online.remoteSwing = null;
-                trySwing(2, sw.smash, sw.dx, sw.dy, { aim: sw.aim }); // swing al aire
-            }
-        }
-    }
-
-    function buildSnapshot() {
-        const pl = (p) => [r3(p.x), r3(p.y), r3(p.vx), r3(p.vy), r3(p.swingTimer), p.swingSide, p.points, p.games, p.sets];
-        const b = state.ball;
-        return {
-            s: state.resetSeq,
-            ph: state.phase,
-            sv: state.server,
-            m: state.matchId,
-            el: r3(state.elapsedSeconds),
-            w: state.winner,
-            rh: state.rallyHits,
-            p1: pl(state.p1),
-            p2: pl(state.p2),
-            b: [r3(b.x), r3(b.y), r3(b.z), r3(b.vx), r3(b.vy), r3(b.vz), b.isSmash ? 1 : 0, b.lastHitter],
-            co: state.callout ? [state.callout.text, state.callout.color, r3(state.callout.timer)] : null,
-            nw: r3(state.netWobble),
-            cj: r3(state.crowdJump),
-            cfg: [config.court, config.timeOfDay, config.gamesToWin, config.jugador1Name || "P1"],
-            ev: online.pendingEvents.splice(0)
-        };
-    }
-
-    function hostNetTick(dt) {
-        online.sendTimer -= dt;
-        if (online.sendTimer > 0) return;
-        online.sendTimer = NET_SEND_INTERVAL;
-        if (!online.opponentPresent) {
-            online.pendingEvents.length = 0;
-            return;
-        }
-        sendToHub("EnviarEstado", buildSnapshot());
-    }
-
-    // ---------- INVITADO ----------
-    // Todo lo que llega del anfitrión se espeja (x → -x, y → -y) y se intercambian P1/P2,
-    // así el invitado se ve abajo (de espaldas) igual que en el modo normal.
-
-    const swapNum = (n) => (n === 1 ? 2 : n === 2 ? 1 : 0);
-
-    function playRemoteEvent(ev) {
-        switch (ev[0]) {
-            case "toss": sfxToss(); break;
-            case "hit": sfxHit(!!ev[1]); break;
-            case "bounce": sfxBounce(); break;
-            case "net": sfxNet(); break;
-            case "point": sfxPoint(!ev[1], !!ev[2]); break; // ganó el P1 del anfitrión = mi rival
-            case "victory": sfxVictory(); break;
-            case "dust": spawnDust(-ev[1], -ev[2], ev[3], ev[4]); break;
-        }
-    }
-
-    function guestApplySnapshot(snap) {
-        if (!isGuest() || !state || !snap) return;
-
-        const [court, timeOfDay, gamesToWin, hostName] = snap.cfg || [];
         const prevTime = config.timeOfDay;
-        if (court) config.court = court;
-        if (timeOfDay) config.timeOfDay = timeOfDay;
-        if (gamesToWin) config.gamesToWin = gamesToWin;
-        if (hostName) online.opponentName = hostName;
+        config.court = info.cancha || config.court;
+        config.timeOfDay = info.ambiente || config.timeOfDay;
+        config.gamesToWin = info.juegos || config.gamesToWin;
         if (prevTime !== config.timeOfDay) setMusicMode();
 
-        const prevPhase = state.phase;
-        const newRound = snap.s !== state.resetSeq || snap.m !== state.matchId;
-        state.matchId = snap.m;
-        state.resetSeq = snap.s;
-        state.phase = snap.ph;
-        state.server = swapNum(snap.sv);
-        state.winner = swapNum(snap.w);
-        state.rallyHits = snap.rh;
-        state.elapsedSeconds = snap.el;
-        state.netWobble = snap.nw;
-        state.crowdJump = snap.cj;
-        state.callout = snap.co ? { text: snap.co[0], color: snap.co[1], timer: snap.co[2] } : null;
-
-        // Rival (P1 del anfitrión) → mi P2, arriba
-        const op = state.p2, src = snap.p1;
-        op.x = -src[0]; op.y = -src[1]; op.vx = -src[2]; op.vy = -src[3];
-        op.swingTimer = src[4]; op.swingSide = -src[5];
-        op.points = src[6]; op.games = src[7]; op.sets = src[8];
-
-        // Yo (P2 del anfitrión) → mi P1, abajo. La posición la llevo yo (predicción local),
-        // salvo cuando el anfitrión recoloca a las jugadoras.
-        const me = state.p1, mine = snap.p2;
-        me.points = mine[6]; me.games = mine[7]; me.sets = mine[8];
-        const frozen = state.phase === "idle" || state.phase === "gameover";
-        if (newRound || frozen) {
-            me.x = -mine[0];
-            me.y = -mine[1];
+        // Si el partido se cortó (p. ej. el rival se fue), vuelve a la pantalla de espera
+        if (!info.enJuego && state && state.phase !== "idle" && state.phase !== "gameover") {
+            stopAllMusic();
+            resetToIdle();
         }
 
-        const b = state.ball, sb = snap.b;
-        b.x = -sb[0]; b.y = -sb[1]; b.z = sb[2];
-        b.vx = -sb[3]; b.vy = -sb[4]; b.vz = sb[5];
-        b.isSmash = !!sb[6];
-        b.lastHitter = swapNum(sb[7]);
+        notifyOnline("sala", JSON.stringify(info));
+    }
+
+    function playNetEvent(ev) {
+        const actor = ev[1];
+        switch (ev[0]) {
+            case "toss":
+                if (actor !== online.slot) sfxToss();
+                break;
+            case "hit": {
+                const id = ev[3];
+                if (actor === online.slot && online.predictedIds.has(id)) {
+                    online.predictedIds.delete(id);
+                    break; // ya sonó al predecirlo
+                }
+                sfxHit(!!ev[2]);
+                const b = state.ball;
+                spawnDust(b.x, b.y, ev[2] ? "#ffe66d" : "#a7f3d0", ev[2] ? 7 : 4);
+                break;
+            }
+            case "net":
+                state.netWobble = 0.6;
+                sfxNet();
+                spawnDust(flip(ev[1] || 0), 0, "#ffffff", 6);
+                break;
+            case "point":
+                state.crowdJump = 0.9;
+                sfxPoint(viewNum(ev[1]) === 1, !!ev[2]);
+                break;
+            case "victory":
+                state.crowdJump = 0.9;
+                sfxVictory();
+                break;
+        }
+    }
+
+    function applySnapshot(snap) {
+        if (!isOnline() || !state || !snap) return;
+        const now = performance.now();
+        const me = state.p1;
+        const op = state.p2;
+        const b = state.ball;
+        const slot = online.slot;
+
+        // Config y nombres
+        const prevTime = config.timeOfDay;
+        if (snap.cfg) {
+            config.court = snap.cfg[0] || config.court;
+            config.timeOfDay = snap.cfg[1] || config.timeOfDay;
+            config.gamesToWin = snap.cfg[2] || config.gamesToWin;
+        }
+        if (prevTime !== config.timeOfDay) setMusicMode();
+        if (snap.n) online.names = snap.n;
+
+        online.paused = snap.pz || null;
+        online.frozen = !!snap.fr;
+
+        // ¿Ya procesó el servidor mi última acción? Entonces dejo de predecir.
+        const ack = snap.ack ? snap.ack[slot - 1] : 0;
+        online.actionId = Math.max(online.actionId, ack);
+        if (online.pred && (ack >= online.pred.id || now - online.pred.at > PREDICTION_TIMEOUT_MS)) {
+            online.pred = null;
+        }
+        const predicting = !!online.pred;
+
+        const prevPhase = state.phase;
+        const newRound = snap.s !== online.seq || snap.m !== state.matchId;
+        online.seq = snap.s;
+        state.matchId = snap.m;
+        if (!predicting) state.phase = snap.ph;
+        state.server = viewNum(snap.sv);
+        state.winner = viewNum(snap.w);
+        if (!predicting) state.rallyHits = snap.rh;
+        state.elapsedSeconds = snap.el;
+        state.callout = snap.co ? { text: snap.co[0], color: snap.co[1], timer: snap.co[2] } : null;
+
+        // Jugadoras
+        const mine = snap.p[slot - 1];
+        const his = snap.p[2 - slot];
+        me.points = mine[6]; me.games = mine[7]; me.sets = mine[8];
+        op.points = his[6]; op.games = his[7]; op.sets = his[8];
+
+        const frozenPhase = snap.ph === "idle" || snap.ph === "gameover";
+        if (newRound || frozenPhase) {
+            me.x = flip(mine[0]);
+            me.y = flip(mine[1]);
+            me.vx = 0;
+            me.vy = 0;
+        }
+
+        online.opT = { x: flip(his[0]), y: flip(his[1]), vx: flip(his[2]), vy: flip(his[3]), at: now };
+        if (newRound || frozenPhase) {
+            op.x = online.opT.x;
+            op.y = online.opT.y;
+        }
+        op.swingTimer = his[4];
+        op.swingSide = slot === 2 ? -his[5] : his[5];
+
+        // Pelota (si no estoy prediciendo un golpe propio)
+        if (!predicting) {
+            const sb = snap.b;
+            b.x = flip(sb[0]); b.y = flip(sb[1]); b.z = sb[2];
+            b.vx = flip(sb[3]); b.vy = flip(sb[4]); b.vz = sb[5];
+            b.isSmash = !!sb[6];
+            b.lastHitter = viewNum(sb[7]);
+            b.bouncesOnSide = sb[8];
+
+            // La foto viene con ~medio RTT de retraso: se adelanta para ver "el presente"
+            const ahead = Math.min(0.15, online.rtt / 2);
+            if (!online.paused && !online.frozen) {
+                if (snap.ph === "rally") advanceBall(b, ahead, true);
+                else if (snap.ph === "serve_toss") advanceToss(b, ahead);
+            }
+        }
         if (state.phase !== "rally") b.trail = [];
 
-        for (const ev of snap.ev || []) playRemoteEvent(ev);
+        for (const ev of snap.ev || []) playNetEvent(ev);
 
         if (prevPhase !== state.phase) {
             if (state.phase === "gameover") stopAllMusic();
             else if (prevPhase === "idle" || prevPhase === "gameover") ensureAudio();
         }
 
-        const sig = [state.phase, state.server, me.points, op.points, me.games, op.games, me.sets, op.sets, state.winner, state.rallyHits, state.matchId].join("|");
+        const sig = [state.phase, state.server, me.points, op.points, me.games, op.games, me.sets, op.sets,
+            state.winner, state.rallyHits, state.matchId].join("|");
         if (sig !== online.hudSig) {
             online.hudSig = sig;
             pushHud();
         }
     }
 
+    // ---------- Física local (misma que el servidor) ----------
+
+    function advanceBall(b, total, silent) {
+        let rest = total;
+        while (rest > 1e-6) {
+            const h = Math.min(1 / 120, rest);
+            rest -= h;
+            const prevY = b.y;
+            b.x += b.vx * h;
+            b.y += b.vy * h;
+            b.z += b.vz * h;
+            b.vz -= GRAVITY * h;
+
+            // Contra la red: se queda ahí (el punto lo da el servidor)
+            if (((prevY > 0 && b.y <= 0) || (prevY < 0 && b.y >= 0)) && Math.abs(b.x) <= 1.06 && b.z < NET_HEIGHT) {
+                b.y = prevY;
+                b.vx = 0;
+                b.vy = 0;
+            }
+
+            if (b.z <= 0) {
+                b.z = 0;
+                b.vz = Math.max(45, Math.abs(b.vz) * 0.76);
+                b.bouncesOnSide++;
+                if (!silent) {
+                    const now = performance.now();
+                    if (now - online.lastBounceAt > 140) {
+                        online.lastBounceAt = now;
+                        sfxBounce();
+                        spawnDust(b.x, b.y, "#faf5e6", 5);
+                    }
+                }
+            }
+        }
+    }
+
+    function advanceToss(b, dt) {
+        b.z = Math.max(8, b.z + b.vz * dt);
+        b.vz -= GRAVITY * dt;
+    }
+
+    function inReachLocal(me, b) {
+        return b.y > -0.15 && Math.abs(b.x - me.x) <= 0.25 && Math.abs(b.y - me.y) <= 0.26 && b.z <= 34;
+    }
+
     function readLocalMove() {
         let dx = touchState.dx;
         let dy = touchState.dy;
-        const single = singleLocalPlayer();
+        const single = config.mode !== "pvp";
         if (keys.has("KeyA") || (single && keys.has("ArrowLeft"))) dx -= 1;
         if (keys.has("KeyD") || (single && keys.has("ArrowRight"))) dx += 1;
         if (keys.has("KeyW") || (single && keys.has("ArrowUp"))) dy -= 1;
@@ -1472,51 +1532,125 @@
         return { dx: clamp(dx, -1, 1), dy: clamp(dy, -1, 1) };
     }
 
-    function guestSwing(isSmash, dx, dy) {
+    // ---------- Golpe propio (predicho) ----------
+
+    function onlineSwing(isSmash) {
         ensureAudio();
+        if (!isOnline() || online.paused || online.frozen) return;
         const me = state.p1;
+        const b = state.ball;
         const ph = state.phase;
         if (ph === "idle" || ph === "gameover" || ph === "point_pause") return;
         if (me.swingTimer > 0.08) return;
 
-        // Animación inmediata en mi pantalla; si de verdad pegó lo decide el anfitrión
-        if (ph === "rally" || (ph === "serve_toss" && state.server === 1)) {
-            me.swingTimer = 0.22;
-            me.swingSide = ph === "rally" ? (state.ball.x >= me.x ? 1 : -1) : 1;
-        }
+        const now = performance.now();
+        const ref = { x: flip(b.x), y: flip(b.y), z: b.z }; // dónde veo la pelota (mundo)
+        let tx = 0, ty = -0.74;
 
-        const aim = cursorAim.active ? { x: r3(-cursorAim.x), y: r3(-cursorAim.y) } : null;
-        sendToHub("EnviarEntrada", {
-            t: "sw",
-            sm: isSmash ? 1 : 0,
-            dx: -dx,
-            dy: -dy,
-            ax: aim ? aim.x : null,
-            ay: aim ? aim.y : null
-        });
-    }
-
-    // Un golpe del jugador local, sea cual sea el modo
-    function localSwing(isSmash, dx, dy) {
-        if (isGuest()) {
-            guestSwing(isSmash, dx, dy);
+        if (ph === "serve_wait") {
+            if (state.server !== 1) return;
+            const id = ++online.actionId;
+            state.phase = "serve_toss";
+            b.vz = 152;
+            sfxToss();
+            online.pred = { id, at: now };
+            sendToHub("Accion", id, 0, 0, !!isSmash, ref.x, ref.y, ref.z);
             return;
         }
-        if (config.mode === "online" && !isHost()) return; // en el lobby
+
+        if (ph === "serve_toss") {
+            if (state.server !== 1 || b.z < 10) return;
+            if (cursorAim.active) {
+                tx = cursorAim.x;
+                ty = clamp(cursorAim.y, -0.92, -0.22);
+            } else {
+                tx = -(Math.sign(me.x) || 1) * (0.35 + Math.random() * 0.22);
+                ty = -0.45;
+            }
+            const id = ++online.actionId;
+            const sweet = b.z >= 18 && b.z <= 36;
+            const fast = !!isSmash || sweet;
+            const speedY = fast ? 2.45 : 1.88;
+            const travel = Math.max(0.05, Math.abs(ty - b.y) / speedY);
+            b.vx = (tx - b.x) / travel;
+            b.vy = -speedY;
+            b.vz = (0.5 * GRAVITY * travel * travel - b.z) / travel;
+            b.lastHitter = 1;
+            b.bouncesOnSide = 0;
+            b.isSmash = fast;
+            b.trail = [];
+            me.swingTimer = 0.24;
+            me.swingSide = 1;
+            state.phase = "rally";
+            state.rallyHits = 1;
+            sfxHit(fast);
+            spawnDust(b.x, b.y, fast ? "#ffe66d" : "#ffffff", 6);
+            online.pred = { id, at: now };
+            online.predictedIds.add(id);
+            sendToHub("Accion", id, r3(flip(tx)), r3(flip(ty)), !!isSmash, r3(ref.x), r3(ref.y), r3(ref.z));
+            return;
+        }
+
+        if (ph !== "rally") return;
+
+        me.swingTimer = 0.22;
+        me.swingSide = b.x >= me.x ? 1 : -1;
+
+        if (cursorAim.active) {
+            tx = cursorAim.x;
+            ty = cursorAim.y;
+        } else {
+            const { dx, dy } = readLocalMove();
+            tx = clamp(dx * 0.68 + (b.x - me.x) * 0.85, -0.74, 0.74);
+            ty = dy > 0.2 ? -0.34 : dy < -0.2 ? -0.88 : -0.74;
+        }
+
+        const id = ++online.actionId;
+        const canHit = b.lastHitter !== 1 && b.bouncesOnSide < 2 && inReachLocal(me, b);
+        if (canHit) {
+            const speedY = isSmash ? 2.68 : (Math.abs(ty) < 0.45 ? 1.48 : 2.02);
+            const travel = Math.max(0.28, Math.abs(ty - b.y) / speedY);
+            b.vx = (tx - b.x) / travel;
+            b.vy = -speedY;
+            b.vz = (0.5 * GRAVITY * travel * travel - b.z) / travel;
+            b.lastHitter = 1;
+            b.bouncesOnSide = 0;
+            b.isSmash = !!isSmash;
+            state.rallyHits++;
+            sfxHit(!!isSmash);
+            spawnDust(b.x, b.y, isSmash ? "#ffe66d" : "#a7f3d0", isSmash ? 7 : 4);
+            online.pred = { id, at: now };
+            online.predictedIds.add(id);
+        }
+        // Aunque en mi pantalla no llegue, el servidor decide (con compensación de lag)
+        sendToHub("Accion", id, r3(flip(tx)), r3(flip(ty)), !!isSmash, r3(ref.x), r3(ref.y), r3(ref.z));
+    }
+
+    function localSwing(isSmash, dx, dy) {
+        if (config.mode === "online") {
+            onlineSwing(isSmash);
+            return;
+        }
         trySwing(1, isSmash, dx, dy);
     }
 
-    function updateGuest(dt) {
+    // ---------- Frame online ----------
+
+    function updateOnline(dt) {
         const me = state.p1;
         const op = state.p2;
         const b = state.ball;
-        const frozen = state.phase === "idle" || state.phase === "gameover";
+        const now = performance.now();
+        const ph = state.phase;
+        const frozenPhase = ph === "idle" || ph === "gameover";
+        const blocked = !!online.paused || online.frozen;
         const { dx, dy } = readLocalMove();
 
-        if (frozen) {
+        // Mi jugadora (predicción local)
+        if (frozenPhase || blocked) {
             me.vx = 0; me.vy = 0; me.animTimer = 0;
             if (me.swingTimer > 0) me.swingTimer = Math.max(0, me.swingTimer - dt);
-        } else if (state.phase === "serve_wait" && state.server === 1) {
+        } else if (ph === "serve_wait" && state.server === 1) {
             me.x = clamp(me.x + dx * dt * 1.1, -0.92, 0.92);
             me.vx = 0; me.vy = 0;
             b.x = me.x;
@@ -1525,10 +1659,19 @@
             updatePlayer(me, dx, dy, dt, 0.18, 1.12);
         }
 
-        // Rival: se extrapola con su velocidad hasta la siguiente foto
-        if (!frozen) {
-            op.x = clamp(op.x + op.vx * dt, -1.12, 1.12);
-            op.y = clamp(op.y + op.vy * dt, -1.12, -0.18);
+        // Rival: se suaviza hacia su posición extrapolada
+        const t = online.opT;
+        if (t && !frozenPhase) {
+            const age = blocked ? 0 : Math.min(0.15, (now - t.at) / 1000 + online.rtt / 2);
+            const tx = clamp(t.x + t.vx * age, -1.12, 1.12);
+            const ty = clamp(t.y + t.vy * age, -1.12, -0.18);
+            const k = Math.min(1, dt * 16);
+            op.x += (tx - op.x) * k;
+            op.y += (ty - op.y) * k;
+            op.vx = blocked ? 0 : t.vx;
+            op.vy = blocked ? 0 : t.vy;
+        } else {
+            op.vx = 0; op.vy = 0;
         }
         const opMoving = Math.abs(op.vx) > 0.08 || Math.abs(op.vy) > 0.08;
         op.animTimer = opMoving ? op.animTimer + dt * 13 : 0;
@@ -1536,44 +1679,51 @@
 
         if (touchState.swing) {
             touchState.swing = false;
-            guestSwing(false, dx, dy);
+            onlineSwing(false);
         }
         if (touchState.smash) {
             touchState.smash = false;
-            guestSwing(true, dx, dy);
+            onlineSwing(true);
         }
 
-        // Pelota: misma física que el anfitrión, solo para que se vea fluida entre fotos
-        if (state.phase === "rally") {
-            b.x += b.vx * dt;
-            b.y += b.vy * dt;
-            b.z += b.vz * dt;
-            b.vz -= GRAVITY * dt;
-            if (b.z <= 0) {
-                b.z = 0;
-                b.vz = Math.max(45, Math.abs(b.vz) * 0.76);
+        // Pelota
+        if (!blocked) {
+            if (state.phase === "rally") {
+                advanceBall(b, dt, false);
+                b.trail.push({ x: b.x, y: b.y, z: b.z });
+                if (b.trail.length > 7) b.trail.shift();
+            } else if (state.phase === "serve_toss") {
+                advanceToss(b, dt);
             }
-            b.trail.push({ x: b.x, y: b.y, z: b.z });
-            if (b.trail.length > 7) b.trail.shift();
-        } else if (state.phase === "serve_toss") {
-            b.z = Math.max(8, b.z + b.vz * dt);
-            b.vz -= GRAVITY * dt;
+        }
+
+        // Mandar mi posición
+        online.sendTimer -= dt;
+        if (online.sendTimer <= 0) {
+            online.sendTimer = ONLINE_SEND_INTERVAL;
+            if (!frozenPhase && !blocked) {
+                sendToHub("Posicion", online.seq, r3(flip(me.x)), r3(flip(me.y)), r3(flip(me.vx)), r3(flip(me.vy)));
+            }
         }
     }
 
-    function guestNetTick(dt) {
-        online.sendTimer -= dt;
-        if (online.sendTimer > 0) return;
-        online.sendTimer = NET_SEND_INTERVAL;
-        const me = state.p1;
-        sendToHub("EnviarEntrada", {
-            t: "p",
-            s: state.resetSeq,
-            x: r3(-me.x),
-            y: r3(-me.y),
-            vx: r3(-me.vx),
-            vy: r3(-me.vy)
-        });
+    function drawOnlinePause() {
+        if (!isOnline() || !online.paused) return;
+        ctx.save();
+        ctx.fillStyle = "rgba(7, 11, 20, 0.62)";
+        ctx.fillRect(0, 78, W, 56);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "bold 14px monospace";
+        ctx.fillStyle = "#0f172a";
+        ctx.fillText("PAUSA", W / 2 + 1, 95);
+        ctx.fillStyle = "#ffe66d";
+        ctx.fillText("PAUSA", W / 2, 94);
+        ctx.font = "bold 8px monospace";
+        ctx.fillStyle = "#e2e8f0";
+        const text = online.paused.length > 52 ? online.paused.slice(0, 51) + "…" : online.paused;
+        ctx.fillText(text, W / 2, 116);
+        ctx.restore();
     }
 
     function update(dt) {
@@ -1627,17 +1777,18 @@
             if (pt.life <= 0) state.particles.splice(i, 1);
         }
 
+        if (isOnline()) {
+            updateOnline(dt);
+            return;
+        }
+
         if (demoMode) {
             if (state.phase !== "idle" && state.phase !== "gameover") {
                 updateDemoP1(dt);
                 updateCpu(dt);
             }
-        } else if (isGuest()) {
-            // El invitado no simula: mueve a su jugadora y dibuja lo que manda el anfitrión
-            updateGuest(dt);
-            return;
         } else {
-            // Controles Jugador 1 (WASD o Flechas en modo CPU/online; WASD en modo 2P)
+            // Controles Jugador 1 (WASD o Flechas en modo CPU; WASD en modo 2P)
             const { dx: p1Dx, dy: p1Dy } = readLocalMove();
 
             if (state.phase === "serve_wait" && state.server === 1) {
@@ -1659,19 +1810,17 @@
                 } else if (state.phase !== "idle" && state.phase !== "gameover") {
                     updatePlayer(state.p2, p2Dx, p2Dy, dt, -1.12, -0.18);
                 }
-            } else if (isHost()) {
-                updateRemotePlayer(dt);
             } else if (config.mode === "cpu" && state.phase !== "idle" && state.phase !== "gameover") {
                 updateCpu(dt);
             }
 
             if (touchState.swing) {
                 touchState.swing = false;
-                localSwing(false, p1Dx, p1Dy);
+                trySwing(1, false, p1Dx, p1Dy);
             }
             if (touchState.smash) {
                 touchState.smash = false;
-                localSwing(true, p1Dx, p1Dy);
+                trySwing(1, true, p1Dx, p1Dy);
             }
         }
 
@@ -2405,6 +2554,7 @@
         drawSunsetShader();
         drawRainShader();
         drawParticlesAndCallout();
+        drawOnlinePause();
     }
 
     function loop(now) {
@@ -2412,8 +2562,6 @@
         lastTime = now;
 
         update(dt);
-        if (isHost()) hostNetTick(dt);
-        else if (isGuest()) guestNetTick(dt);
         render();
 
         rafId = requestAnimationFrame(loop);
@@ -2426,13 +2574,18 @@
         if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
             e.preventDefault();
         }
+        // Enter sobre un botón enfocado lo "pulsaría": en el juego no lo queremos
+        if ((e.code === "Enter" || e.code === "NumpadEnter") && tag === "BUTTON") {
+            e.preventDefault();
+            e.target.blur();
+        }
 
         if (!keys.has(e.code)) {
             keys.add(e.code);
 
             if (state && state.phase === "idle" && (e.code === "Space" || e.code === "KeyZ" || e.code === "Enter")) {
                 ensureAudio();
-                // En online el partido solo lo arranca el anfitrión con el botón
+                // En online el partido empieza cuando los dos están listos
                 if (config.mode !== "online") setupServe();
                 return;
             }
@@ -2463,6 +2616,8 @@
 
     function onKeyUp(e) {
         keys.delete(e.code);
+        // Evita que Espacio "pulse" un botón que tenga el foco
+        if (e.code === "Space" && e.target?.tagName === "BUTTON") e.preventDefault();
     }
 
     function onCanvasPointerMove(e) {
@@ -2485,6 +2640,7 @@
     }
 
     function onVisibilityChange() {
+        if (isOnline()) sendToHub("Visibilidad", document.hidden);
         if (!audioCtx || !masterGain) return;
         const hidden = document.hidden;
         masterGain.gain.setTargetAtTime((muted || hidden) ? 0 : 0.88, audioCtx.currentTime, 0.06);
@@ -2523,6 +2679,7 @@
 
             window.addEventListener("keydown", onKeyDown);
             window.addEventListener("keyup", onKeyUp);
+            document.addEventListener("click", blurClickedButton, true);
             canvas.addEventListener("pointermove", onCanvasPointerMove);
             canvas.addEventListener("mousedown", onCanvasMouseDown);
             if (!visibilityBound) {
@@ -2544,8 +2701,7 @@
 
         startMatch(newConfig) {
             if (newConfig) config = { ...config, ...newConfig };
-            if (isGuest()) return; // el invitado no puede arrancar el partido
-            if (config.mode === "online" && !(isHost() && online.opponentPresent)) return;
+            if (config.mode === "online") return; // en online lo arranca el servidor
             ensureAudio();
             state = createInitialState();
             lastTimerSyncSec = -1;
@@ -2585,49 +2741,89 @@
             else touchState.swing = true;
         },
 
-        // ---- Online ----
-        async onlineCreate(name) {
-            await leaveOnline();
-            await ensureConnection();
-            const code = await online.connection.invoke("CrearSala", name || "");
-            online.role = "host";
-            online.code = code;
-            config.mode = "online";
+        resetIdle() {
             resetToIdle();
-            return code;
         },
 
-        async onlineJoin(code, name) {
+        // Solo lectura, para depurar desde la consola: tennisGame.debugInfo()
+        debugInfo() {
+            if (!state) return null;
+            const b = state.ball;
+            return {
+                mode: config.mode,
+                slot: online.slot,
+                phase: state.phase,
+                server: state.server,
+                rttMs: Math.round(online.rtt * 1000),
+                me: { x: r3(state.p1.x), y: r3(state.p1.y), points: state.p1.points, games: state.p1.games },
+                rival: { x: r3(state.p2.x), y: r3(state.p2.y), points: state.p2.points, games: state.p2.games },
+                ball: { x: r3(b.x), y: r3(b.y), z: r3(b.z), vy: r3(b.vy), lastHitter: b.lastHitter, bounces: b.bouncesOnSide },
+                rallyHits: state.rallyHits,
+                paused: online.paused
+            };
+        },
+
+        // ---- Online ----
+        async onlineCreate(name, playerId) {
             await leaveOnline();
             try {
                 await ensureConnection();
             } catch {
-                return { ok: false, error: "No se pudo conectar con el servidor." };
+                return publicResult({ ok: false, error: "No se pudo conectar con el servidor." });
             }
-            const res = await online.connection.invoke("UnirseSala", code || "", name || "");
+            const res = await online.connection.invoke("CrearSala", name || "", playerId || "");
+            if (res && res.ok) startOnlineSession(res);
+            return publicResult(res);
+        },
+
+        async onlineJoin(code, name, playerId) {
+            await leaveOnline();
+            try {
+                await ensureConnection();
+            } catch {
+                return publicResult({ ok: false, error: "No se pudo conectar con el servidor." });
+            }
+            const res = await online.connection.invoke("UnirseSala", code || "", name || "", playerId || "");
             if (res && res.ok) {
-                online.role = "guest";
-                online.code = res.codigo;
-                online.opponentName = res.rivalNombre;
-                online.opponentPresent = true;
-                config.mode = "online";
-                cursorAim.active = false;
-                resetToIdle();
+                startOnlineSession(res);
                 ensureAudio();
             } else {
                 const conn = online.connection;
                 online.connection = null;
                 try { await conn?.stop(); } catch { }
             }
-            return res;
+            return publicResult(res);
+        },
+
+        // Tras recargar la página: vuelve a la sala guardada en sessionStorage (si sigue viva)
+        async onlineResume() {
+            const saved = loadOnlineSession();
+            if (!saved) return null;
+            try {
+                await ensureConnection();
+                const res = await online.connection.invoke("Reconectar", saved.code, saved.token);
+                if (res && res.ok) {
+                    startOnlineSession(res);
+                    return publicResult(res);
+                }
+            } catch { }
+            clearOnlineSession();
+            const conn = online.connection;
+            online.connection = null;
+            try { await conn?.stop(); } catch { }
+            return null;
         },
 
         async onlineLeave() {
             await leaveOnline();
         },
 
-        resetIdle() {
-            resetToIdle();
+        onlineReady(ready) {
+            sendToHub("Listo", !!ready);
+        },
+
+        onlineConfigure(court, timeOfDay, gamesToWin) {
+            sendToHub("Configurar", court, timeOfDay, gamesToWin | 0);
         },
 
         dispose() {
@@ -2635,13 +2831,14 @@
                 cancelAnimationFrame(rafId);
                 rafId = null;
             }
-            if (online.connection || online.role) {
+            if (online.connection || online.slot) {
                 leaveOnline();
             }
             stopAllMusic();
             stopCrowdAmbience();
             window.removeEventListener("keydown", onKeyDown);
             window.removeEventListener("keyup", onKeyUp);
+            document.removeEventListener("click", blurClickedButton, true);
             if (visibilityBound) {
                 document.removeEventListener("visibilitychange", onVisibilityChange);
                 document.removeEventListener("contextmenu", blockInteractions, true);

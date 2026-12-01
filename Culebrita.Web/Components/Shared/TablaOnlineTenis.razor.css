@@ -1,0 +1,97 @@
+.online-tables {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 0;
+}
+
+.online-tables > .ranking-scroll + .ranking-scroll {
+    border-left: 2px solid var(--pixel-border);
+}
+
+.online-table-title {
+    margin: 0;
+    padding: 0.75rem 1.35rem 0.5rem;
+    font-family: "Silkscreen", monospace;
+    font-size: 0.78rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
+.online-head,
+.online-row {
+    grid-template-columns: 52px minmax(0, 1fr) 48px 48px 56px;
+}
+
+.match-list {
+    list-style: none;
+    margin: 0;
+    padding: 0 0 0.5rem;
+}
+
+.match-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.6rem 1.35rem;
+    border-bottom: 1px solid var(--border-color);
+    font-size: 0.88rem;
+    color: var(--text-primary);
+}
+
+.match-item:last-child {
+    border-bottom: 0;
+}
+
+.match-item.is-me {
+    background: rgba(16, 185, 129, 0.1);
+}
+
+.match-players {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    align-items: baseline;
+    min-width: 0;
+}
+
+.match-winner {
+    color: var(--accent-strong);
+}
+
+.match-vs {
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+}
+
+.match-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+}
+
+@media (max-width: 900px) {
+    .online-tables {
+        grid-template-columns: 1fr;
+    }
+
+    .online-tables > .ranking-scroll + .ranking-scroll {
+        border-left: 0;
+        border-top: 2px solid var(--pixel-border);
+    }
+}
+
+@media (max-width: 720px) {
+    .online-head,
+    .online-row {
+        grid-template-columns: 40px minmax(0, 1fr) 36px 36px 44px;
+    }
+
+    .online-table-title,
+    .match-item {
+        padding-left: 0.9rem;
+        padding-right: 0.9rem;
+    }
+}
