@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1728" />
+      <stop offset="100%" stop-color="#050b14" />
+    </linearGradient>
+    <linearGradient id="serpent" x1="0.1" y1="0.9" x2="0.9" y2="0.1">
+      <stop offset="0%" stop-color="#059669" />
+      <stop offset="55%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#4ade80" />
+    </linearGradient>
+  </defs>
+
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#bg)" stroke="#34d399" stroke-opacity="0.45" stroke-width="2" />
+
+  <g transform="translate(3, 3) scale(2.42)">
+    <!-- Lengua bífida -->
+    <path d="M 20.1 6.4 H 22.1 M 22.1 6.4 L 23.4 5.1 M 22.1 6.4 L 23.4 7.7"
+          fill="none"
+          stroke="#fb7185"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round" />
+
+    <!-- Cuerpo de serpiente -->
+    <path d="M 2.5 19.5 C 4.5 19.2, 5.5 13.5, 9 13.5 C 11.5 13.5, 11.8 16.2, 13.5 16.2 C 15.2 16.2, 14.5 12.2, 12.8 10 C 11.6 8.4, 11.8 5.2, 14.8 4.2 C 17.5 3.3, 20.2 4.6, 20.2 6.2 C 20.2 7.9, 18.2 9.2, 15.8 9.2 C 17.8 11.2, 19.2 14.8, 17.5 18 C 16.2 20.2, 13.5 20.6, 11.5 19.6 C 10 18.8, 9.8 17.3, 8.6 17.3 C 6.8 17.3, 5.4 20.1, 2.5 19.5 Z"
+          fill="url(#serpent)"
+          stroke="#064e3b"
+          stroke-width="0.65"
+          stroke-linejoin="round" />
+
+    <!-- Ojo -->
+    <circle cx="16.7" cy="5.9" r="1.15" fill="#fef08a" />
+    <ellipse cx="16.9" cy="5.9" rx="0.4" ry="0.85" fill="#06131f" />
+  </g>
+</svg>

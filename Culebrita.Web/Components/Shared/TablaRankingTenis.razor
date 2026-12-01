@@ -34,6 +34,37 @@
         </div>
     }
 
+    @if (Ranking.Count > 0)
+    {
+        <div class="ranking-search-bar">
+            <div class="ranking-search-input-wrap">
+                <svg class="ranking-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <use href="@($"{Assets["icons.svg"]}#search")" />
+                </svg>
+                <input class="ranking-search-input"
+                       type="search"
+                       placeholder="Buscar jugador (ej. Iván, nuz...)"
+                       aria-label="Buscar jugador en el ranking de tenis"
+                       @bind="_busqueda"
+                       @bind:event="oninput" />
+                @if (!string.IsNullOrEmpty(_busqueda))
+                {
+                    <button type="button"
+                            class="ranking-search-clear"
+                            title="Limpiar búsqueda"
+                            aria-label="Limpiar búsqueda"
+                            @onclick="LimpiarBusqueda">
+                        ×
+                    </button>
+                }
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_busqueda))
+            {
+                <span class="ranking-search-count">@Filtrados.Count / @Ranking.Count</span>
+            }
+        </div>
+    }
+
     <div class="ranking-scroll">
         @if (Ranking.Count == 0)
         {
@@ -43,6 +74,19 @@
                 </svg>
                 <strong>Todavía no hay tiempos registrados</strong>
                 <span>Gana un set contra la CPU para inaugurar el marcador cronometrado.</span>
+            </div>
+        }
+        else if (Filtrados.Count == 0)
+        {
+            <div class="ranking-empty-state">
+                <svg class="ranking-empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <use href="@($"{Assets["icons.svg"]}#search")" />
+                </svg>
+                <strong>Sin coincidencias</strong>
+                <span>No encontramos ningún jugador que coincida con "@_busqueda".</span>
+                <button type="button" class="btn-secondary compact-btn" @onclick="LimpiarBusqueda">
+                    Limpiar búsqueda
+                </button>
             </div>
         }
         else
@@ -58,10 +102,10 @@
             </div>
 
             <div class="ranking-rows">
-                @for (int i = 0; i < Ranking.Count; i++)
+                @foreach (var item in Filtrados)
                 {
-                    var registro = Ranking[i];
-                    var posicion = i + 1;
+                    var registro = item.Registro;
+                    var posicion = item.Posicion;
                     var esMio = registro.Id == PlayerId;
                     var difMs = Math.Max(0, registro.MejorTiempoMs - mejorTiempoMs);
                     var barClass = posicion switch
@@ -120,6 +164,16 @@
     [Parameter] public string? PlayerId { get; set; }
     [Parameter] public JugadorRanking? JugadorActual { get; set; }
     [Parameter] public EventCallback OnUnirseClick { get; set; }
+
+    private string _busqueda = string.Empty;
+
+    private IReadOnlyList<(int Posicion, JugadorRankingTenis Registro)> Filtrados =>
+        Ranking
+            .Select((r, idx) => (Posicion: idx + 1, Registro: r))
+            .Where(x => RankingBusqueda.Coincide(x.Registro.Nombre, _busqueda))
+            .ToList();
+
+    private void LimpiarBusqueda() => _busqueda = string.Empty;
 
     private static string ObtenerInicial(string? nombre)
     {

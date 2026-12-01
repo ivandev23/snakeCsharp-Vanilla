@@ -331,7 +331,7 @@
 
     function scheduleMusicLoop() {
         if (musicLoopId !== null) return;
-        const intervalMs = stormMode ? 620 : (winterMode ? 880 : (autumnMode ? 660 : 780));
+        const intervalMs = stormMode ? 620 : (winterMode ? 880 : (autumnMode ? 660 : (musicMode === "home" ? 920 : 780)));
         playAmbientStep();
         musicLoopId = setInterval(playAmbientStep, intervalMs);
     }
@@ -345,10 +345,10 @@
 
     function updateMusicMix() {
         if (!audioCtx || !musicBus) return;
-        const targetGain = musicMode === "paused" ? 0.10 : (stormMode ? 0.27 : (autumnMode ? 0.25 : 0.23));
+        const targetGain = musicMode === "paused" ? 0.10 : (musicMode === "home" ? 0.17 : (stormMode ? 0.27 : (autumnMode ? 0.25 : 0.23)));
         musicBus.gain.setTargetAtTime(targetGain, audioCtx.currentTime, 0.18);
         if (musicFilter) {
-            const freq = stormMode ? 880 : (winterMode ? 1450 : (autumnMode ? 1320 : 1150));
+            const freq = stormMode ? 880 : (winterMode ? 1450 : (autumnMode ? 1320 : (musicMode === "home" ? 1020 : 1150)));
             musicFilter.frequency.setTargetAtTime(freq, audioCtx.currentTime, 0.35);
         }
     }
@@ -402,6 +402,12 @@
 
         setMusicMode(mode) {
             musicMode = mode || "menu";
+            if (musicMode === "home") {
+                stormMode = false;
+                winterMode = false;
+                autumnMode = false;
+                clearMusicLoop();
+            }
             musicActive = true;
             updateMusicMix();
             if (!muted) {
