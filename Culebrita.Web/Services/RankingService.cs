@@ -141,7 +141,7 @@ public sealed class JugadorRankingOnline
 /// <summary>
 /// Administra el ranking global en Postgres (Neon vía DATABASE_URL) o en archivo JSON local como respaldo.
 /// </summary>
-public sealed class RankingService : IAsyncDisposable
+public sealed partial class RankingService : IAsyncDisposable
 {
     private const int MaxNombreLongitud = 24;
     private const int MaxFotoDataUrlLongitud = 180_000;
@@ -959,6 +959,17 @@ public sealed class RankingService : IAsyncDisposable
 
                 CREATE INDEX IF NOT EXISTS idx_tenis_partidas_online_fecha
                     ON tenis_partidas_online (fecha DESC);
+
+                CREATE TABLE IF NOT EXISTS cuentas_jugadores (
+                    id TEXT PRIMARY KEY,
+                    usuario VARCHAR(20) NOT NULL,
+                    password_hash TEXT NOT NULL,
+                    creada TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    actualizada TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                );
+
+                CREATE UNIQUE INDEX IF NOT EXISTS ux_cuentas_jugadores_usuario
+                    ON cuentas_jugadores (lower(usuario));
                 """;
             await cmd.ExecuteNonQueryAsync();
             _esquemaInicializado = true;

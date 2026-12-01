@@ -2263,3 +2263,17 @@ html.tennis-fs-lock body {
         padding: 0.08rem 0.3rem;
     }
 }
+
+/* Pantalla completa (modo alternativo sin Fullscreen API): las animaciones de entrada dejan un
+   transform en los contenedores y eso encierra al position:fixed. Se anulan mientras dure. */
+html.tennis-fs-lock .page-wrapper,
+html.tennis-fs-lock .game-shell,
+html.tennis-fs-lock .board-column,
+html.tennis-fs-lock .side-panel,
+html.tennis-fs-lock .tennis-page,
+html.tennis-fs-lock .tennis-shell,
+html.tennis-fs-lock .tennis-court-col {
+    animation: none !important;
+    transform: none !important;
+    filter: none !important;
+}
