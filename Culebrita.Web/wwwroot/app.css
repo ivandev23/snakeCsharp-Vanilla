@@ -1349,6 +1349,45 @@ body {
     background: rgba(16, 185, 129, 0.1);
 }
 
+.profile-slot-chip-wrap {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    padding-right: 0.25rem;
+}
+
+.profile-slot-chip-wrap.active {
+    border-color: var(--accent-strong);
+    background: rgba(16, 185, 129, 0.16);
+}
+
+.profile-slot-chip-wrap .profile-slot-chip {
+    border: none;
+    background: transparent;
+}
+
+.profile-slot-remove {
+    width: 20px;
+    height: 20px;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.profile-slot-remove:hover {
+    background: rgba(239, 68, 68, 0.18);
+    color: #f87171;
+}
+
 @media (max-width: 720px) {
     .ranking-table-head,
     .ranking-row-item {

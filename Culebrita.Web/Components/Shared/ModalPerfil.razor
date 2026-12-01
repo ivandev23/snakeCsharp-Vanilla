@@ -30,21 +30,31 @@
                         <div class="profile-slots-row">
                             @foreach (var p in _perfilesNavegador)
                             {
-                                var activo = !_modoCrearSegundo && p.Id == _idActivo;
-                                <button type="button"
-                                        class="profile-slot-chip @(activo ? "active" : "")"
-                                        disabled="@_guardandoPerfil"
-                                        @onclick="() => SeleccionarPerfilAsync(p)">
-                                    @if (!string.IsNullOrWhiteSpace(p.FotoDataUrl))
-                                    {
-                                        <img class="avatar-circle xs" src="@p.FotoDataUrl" alt="@p.Nombre" />
-                                    }
-                                    else
-                                    {
-                                        <span class="avatar-circle xs">@ObtenerInicial(p.Nombre)</span>
-                                    }
-                                    <span>@p.Nombre</span>
-                                </button>
+                                var activo = !_modoCrearSegundo && JugadorActual is not null && p.Id == _idActivo;
+                                <div class="profile-slot-chip-wrap @(activo ? "active" : "")">
+                                    <button type="button"
+                                            class="profile-slot-chip @(activo ? "active" : "")"
+                                            disabled="@_guardandoPerfil"
+                                            @onclick="() => SeleccionarPerfilAsync(p)">
+                                        @if (!string.IsNullOrWhiteSpace(p.FotoDataUrl))
+                                        {
+                                            <img class="avatar-circle xs" src="@p.FotoDataUrl" alt="@p.Nombre" />
+                                        }
+                                        else
+                                        {
+                                            <span class="avatar-circle xs">@ObtenerInicial(p.Nombre)</span>
+                                        }
+                                        <span>@p.Nombre</span>
+                                    </button>
+                                    <button type="button"
+                                            class="profile-slot-remove"
+                                            disabled="@_guardandoPerfil"
+                                            title="Quitar este perfil del navegador (no borra su récord del ranking)"
+                                            aria-label="Quitar @p.Nombre del navegador"
+                                            @onclick="() => QuitarPerfilAsync(p)">
+                                        ×
+                                    </button>
+                                </div>
                             }
 
                             @if (_perfilesNavegador.Count < 2 && JugadorActual is not null && !_modoCrearSegundo)
@@ -113,7 +123,17 @@
                     }
                 </button>
 
-                <p class="form-note">Un solo perfil sirve para Culebrita y Tenis. Se permiten hasta 2 perfiles por navegador.</p>
+                @if (EsEdicion)
+                {
+                    <button type="button"
+                            class="btn-secondary"
+                            disabled="@_guardandoPerfil"
+                            @onclick="CerrarSesionAsync">
+                        Cerrar sesión / Cambiar jugador
+                    </button>
+                }
+
+                <p class="form-note">Un solo perfil sirve para Culebrita y Tenis. Máximo 2 perfiles guardados en este navegador.</p>
             </div>
         </div>
     </div>
@@ -127,6 +147,7 @@
     [Parameter] public string DificultadActual { get; set; } = "Normal";
     [Parameter] public JugadorRanking? JugadorActual { get; set; }
     [Parameter] public EventCallback<JugadorRanking> OnPerfilGuardado { get; set; }
+    [Parameter] public EventCallback<string> OnSesionCerrada { get; set; }
     [Parameter] public EventCallback OnCerrarClick { get; set; }
 
     private ElementReference _avatarInputRef;
@@ -147,6 +168,12 @@
         public string Id { get; set; } = string.Empty;
         public string Nombre { get; set; } = string.Empty;
         public string? FotoDataUrl { get; set; }
+    }
+
+    private sealed class RemoveResultDto
+    {
+        public List<PerfilNavegadorDto> Profiles { get; set; } = [];
+        public string? NewActiveId { get; set; }
     }
 
     protected override void OnParametersSet()
@@ -213,6 +240,36 @@
         _fotoPreviewDataUrl = null;
     }
 
+    private async Task CerrarSesionAsync()
+    {
+        _errorPerfil = null;
+        _modoCrearSegundo = false;
+        var nuevoId = await JS.InvokeAsync<string>("snakeGame.logoutActiveProfile");
+        _idActivo = nuevoId;
+        _nombrePerfil = string.Empty;
+        _fotoPreviewDataUrl = null;
+        await OnSesionCerrada.InvokeAsync(nuevoId);
+    }
+
+    private async Task QuitarPerfilAsync(PerfilNavegadorDto perfil)
+    {
+        if (string.IsNullOrWhiteSpace(perfil.Id))
+            return;
+
+        _errorPerfil = null;
+        var res = await JS.InvokeAsync<RemoveResultDto>("snakeGame.removeBrowserProfile", perfil.Id);
+        _perfilesNavegador = res?.Profiles ?? [];
+
+        if (!string.IsNullOrWhiteSpace(res?.NewActiveId))
+        {
+            _modoCrearSegundo = false;
+            _idActivo = res.NewActiveId;
+            _nombrePerfil = string.Empty;
+            _fotoPreviewDataUrl = null;
+            await OnSesionCerrada.InvokeAsync(res.NewActiveId);
+        }
+    }
+
     private async Task SeleccionarPerfilAsync(PerfilNavegadorDto perfil)
     {
         if (string.IsNullOrWhiteSpace(perfil.Id))
@@ -220,7 +277,7 @@
 
         _errorPerfil = null;
 
-        if (!_modoCrearSegundo && perfil.Id == _idActivo && JugadorActual is not null)
+        if (!_modoCrearSegundo && JugadorActual is not null && perfil.Id == _idActivo)
             return;
 
         _guardandoPerfil = true;
@@ -279,6 +336,16 @@
         {
             string id;
             bool crearNuevo = _modoCrearSegundo || JugadorActual is null;
+
+            if (crearNuevo)
+            {
+                var listaActual = await JS.InvokeAsync<List<PerfilNavegadorDto>>("snakeGame.getBrowserProfiles") ?? [];
+                if (listaActual.Count >= 2)
+                {
+                    _errorPerfil = "Ya hay 2 perfiles en este navegador. Quita uno con × arriba para registrar otro.";
+                    return;
+                }
+            }
 
             if (_modoCrearSegundo)
             {
