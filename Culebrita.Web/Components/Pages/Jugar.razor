@@ -15,15 +15,39 @@
     <div class="game-shell">
         <section class="board-column">
             <div class="snake-arena @(_modo == "online" ? "is-online" : "")" @ref="_arenaRef">
-                <img class="arena-backdrop" src="@Assets[Escenario(_puntos).Archivo]" alt="" aria-hidden="true" />
+                <div class="arena-backdrop" aria-hidden="true">
+                    <img class="@(Escena(_puntos) == 0 ? "on" : "")" src="@Assets["escenarios/bosque-verde.svg"]" alt="" />
+                    <img class="@(Escena(_puntos) == 1 ? "on" : "")" src="@Assets["escenarios/bosque-lluvia.svg"]" alt="" />
+                    <img class="@(Escena(_puntos) == 2 ? "on" : "")" src="@Assets["escenarios/bosque-invierno.svg"]" alt="" />
+                    <img class="@(Escena(_puntos) == 3 ? "on" : "")" src="@Assets["escenarios/bosque-otono.svg"]" alt="" />
+                </div>
+                <canvas class="arena-fx" data-arena-fx aria-hidden="true"></canvas>
                 <div class="arena-scrim" aria-hidden="true"></div>
 
+                <header class="arena-hud">
+                    <span class="hud-pill hud-mode">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#snake")" /></svg>
+                        @(_modo == "online" ? "Culebrita online" : "Culebrita")
+                    </span>
+                    <span class="hud-pill">@_dificultadActual.Nombre</span>
+                    @if (_modo == "online" && EnSala)
+                    {
+                        <span class="hud-pill">Sala @_codigoSala</span>
+                    }
+                    <span class="hud-pill hud-time">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#clock")" /></svg>
+                        <strong class="mono-val" data-snake-time>00:00</strong>
+                    </span>
+                </header>
+
+                <span class="arena-vs" aria-hidden="true">VS</span>
+
                 <div class="arena-player me">
-                    <div class="board-stage @ObtenerClaseTamanoTablero()" @ref="_boardWrapperRef">
-                        <img class="board-bg-image" src="@Assets["bosque-verde.svg"]" alt="" aria-hidden="true" />
-                        <img class="board-bg-storm @(_puntos >= 20 ? "visible" : "")" src="@Assets["bosque-lluvia.svg"]" alt="" aria-hidden="true" />
-                        <img class="board-bg-winter @(_puntos >= 45 ? "visible" : "")" src="@Assets["bosque-invierno.svg"]" alt="" aria-hidden="true" />
-                        <img class="board-bg-autumn @(_puntos >= 60 ? "visible" : "")" src="@Assets["bosque-otono.svg"]" alt="" aria-hidden="true" />
+                    <div class="board-stage scene-@Escena(_puntos) @ObtenerClaseTamanoTablero()" @ref="_boardWrapperRef">
+                        <img class="board-bg-image" src="@Assets["escenarios/bosque-verde.svg"]" alt="" aria-hidden="true" />
+                        <img class="board-bg-storm @(_puntos >= 20 ? "visible" : "")" src="@Assets["escenarios/bosque-lluvia.svg"]" alt="" aria-hidden="true" />
+                        <img class="board-bg-winter @(_puntos >= 45 ? "visible" : "")" src="@Assets["escenarios/bosque-invierno.svg"]" alt="" aria-hidden="true" />
+                        <img class="board-bg-autumn @(_puntos >= 60 ? "visible" : "")" src="@Assets["escenarios/bosque-otono.svg"]" alt="" aria-hidden="true" />
                         <canvas class="board-canvas" @ref="_canvasRef"></canvas>
 
                         <button type="button"
@@ -145,43 +169,45 @@
                         }
                     </div>
 
-                    <div class="arena-bar">
-                        <div class="bar-time">
-                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#clock")" /></svg>
-                            <span>TIEMPO</span>
-                            <strong class="mono-val" data-snake-time>00:00</strong>
+                    <div class="arena-card scene-@Escena(_puntos)">
+                        <div class="card-avatar-wrap">
+                            @if (!string.IsNullOrWhiteSpace(_jugadorActual?.FotoDataUrl))
+                            {
+                                <img class="card-avatar" src="@_jugadorActual.FotoDataUrl" alt="" />
+                            }
+                            else
+                            {
+                                <span class="card-avatar">@ObtenerInicial(MiNombre)</span>
+                            }
                         </div>
-                        <div class="bar-player">
-                            <span class="bar-label">@(_modo == "online" ? "Tú" : "Jugador")</span>
-                            <span class="bar-player-id">
-                                @if (!string.IsNullOrWhiteSpace(_jugadorActual?.FotoDataUrl))
-                                {
-                                    <img class="avatar-circle xs" src="@_jugadorActual.FotoDataUrl" alt="" />
-                                }
-                                else
-                                {
-                                    <span class="avatar-circle xs">@ObtenerInicial(MiNombre)</span>
-                                }
-                                <span class="bar-name">@MiNombre</span>
+                        <div class="card-id">
+                            <span class="card-name">@MiNombre</span>
+                            @if (_modo == "online")
+                            {
+                                <span class="card-tag">Tú</span>
+                            }
+                            <span class="scene-chip">
+                                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#{IconoEscena(Escena(_puntos))}")" /></svg>
+                                @Escenario(_puntos).Nombre
                             </span>
                         </div>
-                        <div class="bar-points">
-                            <span class="bar-label">Puntos</span>
+                        <div class="card-points">
                             <strong class="mono-val">@_puntos</strong>
+                            <span>pts</span>
                         </div>
-                        <div class="bar-scene">
-                            <span class="bar-label">Escenario</span>
-                            <strong>@Escenario(_puntos).Nombre</strong>
+                        <div class="card-time">
+                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#clock")" /></svg>
+                            <strong class="mono-val" data-snake-time>00:00</strong>
                         </div>
                     </div>
                 </div>
 
                 <div class="arena-player rival">
-                    <div class="board-stage rival-stage" @ref="_rivalWrapperRef">
-                        <img class="board-bg-image" src="@Assets["bosque-verde.svg"]" alt="" aria-hidden="true" />
-                        <img class="board-bg-storm @(PuntosRival >= 20 ? "visible" : "")" src="@Assets["bosque-lluvia.svg"]" alt="" aria-hidden="true" />
-                        <img class="board-bg-winter @(PuntosRival >= 45 ? "visible" : "")" src="@Assets["bosque-invierno.svg"]" alt="" aria-hidden="true" />
-                        <img class="board-bg-autumn @(PuntosRival >= 60 ? "visible" : "")" src="@Assets["bosque-otono.svg"]" alt="" aria-hidden="true" />
+                    <div class="board-stage rival-stage scene-@Escena(PuntosRival)" @ref="_rivalWrapperRef">
+                        <img class="board-bg-image" src="@Assets["escenarios/bosque-verde.svg"]" alt="" aria-hidden="true" />
+                        <img class="board-bg-storm @(PuntosRival >= 20 ? "visible" : "")" src="@Assets["escenarios/bosque-lluvia.svg"]" alt="" aria-hidden="true" />
+                        <img class="board-bg-winter @(PuntosRival >= 45 ? "visible" : "")" src="@Assets["escenarios/bosque-invierno.svg"]" alt="" aria-hidden="true" />
+                        <img class="board-bg-autumn @(PuntosRival >= 60 ? "visible" : "")" src="@Assets["escenarios/bosque-otono.svg"]" alt="" aria-hidden="true" />
                         <canvas class="board-canvas" @ref="_rivalCanvasRef"></canvas>
                         @if (!RivalPresente)
                         {
@@ -200,33 +226,32 @@
                         }
                     </div>
 
-                    <div class="arena-bar">
-                        <div class="bar-time">
-                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#clock")" /></svg>
-                            <span>TIEMPO</span>
-                            <strong class="mono-val" data-snake-time>00:00</strong>
+                    <div class="arena-card scene-@Escena(PuntosRival)">
+                        <div class="card-avatar-wrap">
+                            @if (!string.IsNullOrWhiteSpace(_fotoRival))
+                            {
+                                <img class="card-avatar" src="@_fotoRival" alt="" />
+                            }
+                            else
+                            {
+                                <span class="card-avatar">@ObtenerInicial(NombreRival)</span>
+                            }
                         </div>
-                        <div class="bar-player">
-                            <span class="bar-label">Rival</span>
-                            <span class="bar-player-id">
-                                @if (!string.IsNullOrWhiteSpace(_fotoRival))
-                                {
-                                    <img class="avatar-circle xs" src="@_fotoRival" alt="" />
-                                }
-                                else
-                                {
-                                    <span class="avatar-circle xs">@ObtenerInicial(NombreRival)</span>
-                                }
-                                <span class="bar-name">@NombreRival</span>
+                        <div class="card-id">
+                            <span class="card-name">@NombreRival</span>
+                            <span class="card-tag">Rival</span>
+                            <span class="scene-chip">
+                                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#{IconoEscena(Escena(PuntosRival))}")" /></svg>
+                                @Escenario(PuntosRival).Nombre
                             </span>
                         </div>
-                        <div class="bar-points">
-                            <span class="bar-label">Puntos</span>
+                        <div class="card-points">
                             <strong class="mono-val">@PuntosRival</strong>
+                            <span>pts</span>
                         </div>
-                        <div class="bar-scene">
-                            <span class="bar-label">Escenario</span>
-                            <strong>@Escenario(PuntosRival).Nombre</strong>
+                        <div class="card-time">
+                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#clock")" /></svg>
+                            <strong class="mono-val" data-snake-time>00:00</strong>
                         </div>
                     </div>
                 </div>
@@ -530,6 +555,16 @@
     }
 
     private sealed record EscenarioInfo(string Nombre, string Archivo);
+
+    private static int Escena(int puntos) => puntos >= 60 ? 3 : puntos >= 45 ? 2 : puntos >= 20 ? 1 : 0;
+
+    private static string IconoEscena(int escena) => escena switch
+    {
+        1 => "rain",
+        2 => "snow",
+        3 => "leaf",
+        _ => "sun"
+    };
 
     /// <summary>Escenario según los puntos (los nombres salen de los fondos bosque-*.svg).</summary>
     private static EscenarioInfo Escenario(int puntos) => puntos switch

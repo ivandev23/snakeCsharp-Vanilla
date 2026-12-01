@@ -99,4 +99,11 @@
     <path d="M3 16h3a2 2 0 0 1 2 2v3" />
     <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
   </symbol>
+  <symbol id="snow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 2v20" />
+    <path d="M4.93 7l14.14 10" />
+    <path d="M4.93 17L19.07 7" />
+    <path d="M9 4l3 2 3-2" />
+    <path d="M9 20l3-2 3 2" />
+  </symbol>
 </svg>

@@ -1,9 +1,13 @@
 /* =====================================================================
-   Arena de la culebrita: tu tablero (+ el del rival en online) con su barra
-   (tiempo, jugador, puntos, escenario). Con data-fs (lo pone snakeCanvas.js)
-   ocupa toda la pantalla con el fondo de TU escenario detrás.
+   Arena de la culebrita: tu tablero (+ el del rival en online) con tarjetas
+   de jugador. Con data-fs (snakeCanvas.js) ocupa toda la pantalla: fondo de TU
+   escenario, clima animado en canvas, barra superior y "VS".
    ===================================================================== */
 .snake-arena {
+    --sc-0: #22c55e;   /* Bosque Verde */
+    --sc-1: #38bdf8;   /* Bosque Lluvia */
+    --sc-2: #e0f2fe;   /* Bosque Invierno */
+    --sc-3: #f97316;   /* Bosque Otoño */
     position: relative;
     width: 100%;
     display: flex;
@@ -12,7 +16,10 @@
 }
 
 .arena-backdrop,
+.arena-fx,
 .arena-scrim,
+.arena-hud,
+.arena-vs,
 .arena-player.rival {
     display: none;
 }
@@ -21,7 +28,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.65rem;
     width: 100%;
     min-width: 0;
 }
@@ -30,7 +37,6 @@
     margin: 0 auto;
 }
 
-/* Online: dos tableros lado a lado */
 .snake-arena.is-online .arena-player.rival {
     display: flex;
 }
@@ -45,6 +51,20 @@
 
 .rival-stage {
     pointer-events: none;
+}
+
+/* Cada tablero brilla con el color de su escenario */
+.board-stage.scene-0 { --scene: var(--sc-0); }
+.board-stage.scene-1 { --scene: var(--sc-1); }
+.board-stage.scene-2 { --scene: var(--sc-2); }
+.board-stage.scene-3 { --scene: var(--sc-3); }
+
+.snake-arena .board-stage {
+    box-shadow:
+        0 0 0 3px color-mix(in srgb, var(--scene, #22c55e) 55%, transparent),
+        0 18px 50px color-mix(in srgb, var(--scene, #22c55e) 22%, transparent),
+        var(--shadow-board);
+    transition: box-shadow 0.9s ease;
 }
 
 .board-overlay.soft {
@@ -96,101 +116,400 @@
     to { transform: scale(0.9); opacity: 0.85; }
 }
 
-/* Barra de cada jugador (como el mockup) */
-.arena-bar {
+/* ---------------------------------------------------------------- Tarjeta de jugador */
+.arena-card {
+    --accent-card: #10b981;
     width: 100%;
     max-width: min(660px, 86dvh, 100%);
+    box-sizing: border-box;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1.1fr);
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
     align-items: center;
-    gap: 0.6rem;
-    padding: 0.55rem 0.7rem;
+    gap: 0.75rem;
+    padding: 0.6rem 0.8rem;
     border-radius: 6px;
     background: var(--bg-card);
-    border: 3px solid var(--pixel-border-strong);
-    box-shadow: var(--shadow-card), inset 0 2px 0 var(--pixel-bevel);
+    border: 3px solid var(--accent-card);
+    box-shadow: 5px 5px 0 var(--pixel-shadow), inset 0 2px 0 var(--pixel-bevel);
     color: var(--text-primary);
-    box-sizing: border-box;
 }
 
-.snake-arena.is-online .arena-bar {
+.arena-player.rival .arena-card {
+    --accent-card: #dc2626;
+}
+
+.snake-arena.is-online .arena-card {
     max-width: 100%;
 }
 
-.arena-player.rival .arena-bar {
-    border-color: rgba(220, 38, 38, 0.7);
-}
+.arena-card.scene-0 { --scene: var(--sc-0); }
+.arena-card.scene-1 { --scene: var(--sc-1); }
+.arena-card.scene-2 { --scene: var(--sc-2); }
+.arena-card.scene-3 { --scene: var(--sc-3); }
 
-.arena-player.me .arena-bar {
-    border-color: rgba(16, 185, 129, 0.7);
-}
-
-.bar-time {
+.card-avatar {
+    width: 44px;
+    height: 44px;
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.3rem 0.5rem;
-    border: 2px solid #10b981;
-    border-radius: 4px;
-    background: rgba(16, 185, 129, 0.12);
-    font-family: "Silkscreen", monospace;
-    font-size: 0.62rem;
-    color: #a7f3d0;
-    white-space: nowrap;
+    justify-content: center;
+    border-radius: 6px;
+    border: 3px solid var(--accent-card);
+    background: #111827;
+    object-fit: cover;
+    font-family: "Press Start 2P", monospace;
+    font-size: 0.85rem;
+    color: #f8fafc;
+    box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.55);
 }
 
-.bar-time .ui-icon {
-    width: 13px;
-    height: 13px;
-}
-
-.bar-time strong {
-    color: #34d399;
-    font-size: 0.8rem;
-}
-
-.bar-player,
-.bar-points,
-.bar-scene {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
+.card-id {
+    display: grid;
+    grid-template-columns: minmax(0, auto) auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    column-gap: 0.45rem;
+    row-gap: 0.25rem;
     min-width: 0;
+    justify-content: start;
 }
 
-.bar-label {
+.card-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: "Silkscreen", monospace;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.card-tag {
+    padding: 0.08rem 0.4rem;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--accent-card) 25%, transparent);
+    color: var(--text-primary);
     font-family: "Silkscreen", monospace;
     font-size: 0.58rem;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--text-secondary);
 }
 
-.bar-player-id {
-    display: flex;
+.scene-chip {
+    grid-column: 1 / span 2;
+    justify-self: start;
+    display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    min-width: 0;
-}
-
-.bar-name {
+    gap: 0.3rem;
+    max-width: 100%;
+    padding: 0.14rem 0.45rem;
+    border-radius: 999px;
+    border: 1.5px solid color-mix(in srgb, var(--scene) 70%, transparent);
+    background: color-mix(in srgb, var(--scene) 14%, transparent);
+    color: var(--scene);
+    font-size: 0.7rem;
     font-weight: 700;
-    font-size: 0.85rem;
+    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
+    transition: color 0.6s ease, border-color 0.6s ease, background 0.6s ease;
 }
 
-.bar-points strong {
-    font-size: 1.05rem;
+[data-theme="light"] .scene-chip {
+    color: color-mix(in srgb, var(--scene) 60%, #0f172a);
+}
+
+.scene-chip .ui-icon {
+    width: 12px;
+    height: 12px;
+    flex: none;
+}
+
+.card-points {
+    display: flex;
+    align-items: baseline;
+    gap: 0.25rem;
+}
+
+.card-points strong {
+    font-family: "Press Start 2P", monospace;
+    font-size: 1.15rem;
     color: var(--accent-strong);
 }
 
-.bar-scene strong {
+.card-points span {
     font-family: "Silkscreen", monospace;
-    font-size: 0.66rem;
-    line-height: 1.15;
-    overflow-wrap: break-word;
+    font-size: 0.62rem;
+    color: var(--text-secondary);
+}
+
+.card-time {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.3rem 0.5rem;
+    border: 2px solid #10b981;
+    border-radius: 4px;
+    background: rgba(16, 185, 129, 0.12);
+    color: #34d399;
+    font-size: 0.8rem;
+}
+
+.card-time .ui-icon {
+    width: 13px;
+    height: 13px;
+}
+
+/* ===================================================================== PANTALLA COMPLETA */
+.snake-arena[data-fs] {
+    --hud-h: 44px;
+    --card-h: 74px;
+    --board: min(calc(100dvh - var(--hud-h) - var(--card-h) - 56px), calc(100vw - 48px));
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(28px, 6vw, 110px);
+    padding: calc(var(--hud-h) + 14px) 16px 16px;
+    background: #0b1120;
+    overflow: hidden;
+}
+
+.snake-arena.is-online[data-fs] {
+    --board: min(calc(100dvh - var(--hud-h) - var(--card-h) - 56px), calc((100vw - 32px - clamp(28px, 6vw, 110px)) / 2));
+}
+
+.snake-arena[data-fs] .arena-backdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+}
+
+.snake-arena[data-fs] .arena-backdrop img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    image-rendering: pixelated;
+    opacity: 0;
+    transform: scale(1.04);
+    transition: opacity 1.2s ease, transform 6s ease-out;
+}
+
+.snake-arena[data-fs] .arena-backdrop img.on {
+    opacity: 1;
+    transform: scale(1);
+}
+
+.snake-arena[data-fs] .arena-fx {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+}
+
+.snake-arena[data-fs] .arena-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background:
+        linear-gradient(to bottom, rgba(7, 11, 20, 0.55), transparent 18%, transparent 75%, rgba(7, 11, 20, 0.6)),
+        radial-gradient(ellipse at center, transparent 40%, rgba(7, 11, 20, 0.5) 100%);
+}
+
+.snake-arena[data-fs] .arena-player {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    width: var(--board);
+}
+
+/* El tablero mantiene SIEMPRE el mismo tamaño aunque el mapa se expanda (la cámara se aleja) */
+.snake-arena[data-fs] .board-stage {
+    width: var(--board);
+    height: var(--board);
+    max-width: none;
+    border-radius: 14px;
+    box-shadow:
+        0 0 0 4px color-mix(in srgb, var(--scene, #22c55e) 75%, transparent),
+        0 0 40px color-mix(in srgb, var(--scene, #22c55e) 40%, transparent),
+        0 24px 60px rgba(0, 0, 0, 0.6);
+}
+
+.snake-arena[data-fs] .arena-card {
+    max-width: none;
+    background: rgba(7, 11, 20, 0.8);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #f1f5f9;
+}
+
+.snake-arena[data-fs] .card-time {
+    display: none; /* en pantalla completa el reloj va arriba */
+}
+
+/* Barra superior */
+.snake-arena[data-fs] .arena-hud {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: nowrap;
+    max-width: calc(100vw - 24px);
+}
+
+.hud-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.7rem;
+    border-radius: 4px;
+    border: 2px solid rgba(148, 163, 184, 0.35);
+    background: rgba(7, 11, 20, 0.75);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    color: #e2e8f0;
+    font-family: "Silkscreen", monospace;
+    font-size: 0.68rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    box-shadow: 3px 3px 0 rgba(3, 6, 12, 0.8);
+}
+
+.hud-pill .ui-icon {
+    width: 14px;
+    height: 14px;
+}
+
+.hud-mode {
+    border-color: #10b981;
+    color: #a7f3d0;
+}
+
+.hud-time {
+    border-color: #10b981;
+    color: #34d399;
+    font-size: 0.85rem;
+}
+
+/* VS entre los dos tableros */
+.snake-arena.is-online[data-fs] .arena-vs {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    left: 50%;
+    top: calc(var(--hud-h) + 14px + var(--board) / 2);
+    transform: translate(-50%, -50%) rotate(-6deg);
+    z-index: 2;
+    width: clamp(46px, 5vw, 72px);
+    height: clamp(46px, 5vw, 72px);
+    border-radius: 10px;
+    border: 3px solid #facc15;
+    background: linear-gradient(135deg, #10b981 0 48%, #dc2626 52% 100%);
+    color: #fff;
+    font-family: "Press Start 2P", monospace;
+    font-size: clamp(0.8rem, 1.4vw, 1.15rem);
+    text-shadow: 2px 2px 0 #0f172a;
+    box-shadow: 4px 4px 0 rgba(3, 6, 12, 0.85), 0 0 24px rgba(250, 204, 21, 0.35);
+}
+
+/* ===================================================================== MÓVIL */
+@media (max-width: 700px) {
+    .snake-arena.is-online {
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .snake-arena.is-online .arena-player.rival {
+        width: 72%;
+    }
+
+    .arena-card {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        gap: 0.5rem;
+        padding: 0.45rem 0.55rem;
+    }
+
+    .card-time {
+        display: none;
+    }
+
+    .card-avatar {
+        width: 36px;
+        height: 36px;
+    }
+}
+
+@media (max-width: 700px), (max-height: 560px) {
+    .snake-arena[data-fs] {
+        --hud-h: 34px;
+        --card-h: 52px;
+        gap: 10px;
+        padding: calc(var(--hud-h) + 10px) 8px 8px;
+    }
+
+    .snake-arena[data-fs] .arena-card {
+        padding: 0.3rem 0.45rem;
+        gap: 0.45rem;
+    }
+
+    .snake-arena[data-fs] .card-avatar {
+        width: 30px;
+        height: 30px;
+        font-size: 0.65rem;
+        border-width: 2px;
+    }
+
+    .snake-arena[data-fs] .card-tag,
+    .snake-arena[data-fs] .hud-pill:not(.hud-time):not(.hud-mode) {
+        display: none;
+    }
+
+    .snake-arena[data-fs] .card-points strong {
+        font-size: 0.9rem;
+    }
+
+    .snake-arena[data-fs] .hud-pill {
+        padding: 0.25rem 0.5rem;
+        font-size: 0.6rem;
+    }
+
+    .snake-arena.is-online[data-fs] .arena-vs {
+        display: none;
+    }
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+    .snake-arena[data-fs] {
+        flex-direction: column;
+    }
+
+    .snake-arena.is-online[data-fs] {
+        --board: min(calc((100dvh - var(--hud-h) - 2 * var(--card-h) - 50px) / 2), calc(100vw - 16px));
+    }
+}
+
+@media (max-height: 560px) and (orientation: landscape) {
+    .snake-arena.is-online[data-fs] {
+        --board: min(calc(100dvh - var(--hud-h) - var(--card-h) - 30px), calc((100vw - 40px) / 2));
+    }
+
+    .snake-arena[data-fs] .scene-chip {
+        display: none;
+    }
 }
 
 /* Panel: modo y sala */
@@ -334,181 +653,3 @@ button:disabled {
     opacity: 0.55;
 }
 
-/* ===================================================================== PANTALLA COMPLETA */
-.snake-arena[data-fs] {
-    --bar-h: 64px;
-    --board: min(calc(100dvh - var(--bar-h) - 56px), calc(100vw - 48px));
-    position: fixed;
-    inset: 0;
-    z-index: 2000;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: clamp(16px, 4vw, 72px);
-    padding: 16px;
-    background: #0b1120;
-    overflow: hidden;
-}
-
-.snake-arena.is-online[data-fs] {
-    --board: min(calc(100dvh - var(--bar-h) - 56px), calc((100vw - 32px - clamp(16px, 4vw, 72px)) / 2));
-}
-
-.snake-arena[data-fs] .arena-backdrop {
-    display: block;
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    image-rendering: pixelated;
-    z-index: 0;
-    transition: opacity 0.6s ease;
-}
-
-.snake-arena[data-fs] .arena-scrim {
-    display: block;
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    background: radial-gradient(ellipse at center, rgba(7, 11, 20, 0.05) 30%, rgba(7, 11, 20, 0.55) 100%);
-}
-
-.snake-arena[data-fs] .arena-player {
-    position: relative;
-    z-index: 1;
-    flex: none;
-    width: var(--board);
-}
-
-/* El tablero mantiene SIEMPRE el mismo tamaño aunque el mapa se expanda (la cámara se aleja) */
-.snake-arena[data-fs] .board-stage {
-    width: var(--board);
-    height: var(--board);
-    max-width: none;
-    box-shadow: 0 0 0 4px rgba(7, 11, 20, 0.85), 0 20px 60px rgba(0, 0, 0, 0.55);
-}
-
-.snake-arena[data-fs] .arena-bar {
-    max-width: none;
-    width: 100%;
-    background: rgba(226, 232, 240, 0.92);
-    color: #0f172a;
-}
-
-.snake-arena[data-fs] .bar-label {
-    color: #f8fafc;
-    background: #0f172a;
-    padding: 0.08rem 0.35rem;
-    border-radius: 2px;
-    justify-self: start;
-    width: fit-content;
-}
-
-.snake-arena[data-fs] .bar-time {
-    background: #0f172a;
-}
-
-.snake-arena[data-fs] .bar-points strong {
-    color: #047857;
-}
-
-/* ===================================================================== MÓVIL */
-@media (max-width: 700px) {
-    .snake-arena.is-online {
-        flex-direction: column;
-        align-items: center;
-    }
-
-    .snake-arena.is-online .arena-player.rival {
-        width: 72%;
-    }
-
-    .arena-bar {
-        grid-template-columns: auto minmax(0, 1fr);
-        row-gap: 0.4rem;
-    }
-
-    .snake-arena[data-fs] {
-        flex-direction: column;
-        gap: 10px;
-        padding: 8px;
-        --bar-h: 92px;
-    }
-
-    .snake-arena.is-online[data-fs] {
-        --board: min(calc((100dvh - 2 * var(--bar-h) - 40px) / 2), calc(100vw - 16px));
-    }
-}
-
-/* Móvil en horizontal: los dos tableros a todo el alto */
-@media (max-height: 520px) and (orientation: landscape) {
-    .snake-arena[data-fs] {
-        flex-direction: row;
-        padding: 6px;
-        --bar-h: 50px;
-    }
-
-    .snake-arena.is-online[data-fs] {
-        --board: min(calc(100dvh - var(--bar-h) - 20px), calc((100vw - 40px) / 2));
-    }
-
-    .snake-arena[data-fs] .arena-bar {
-        padding: 0.3rem 0.45rem;
-        gap: 0.35rem;
-    }
-
-    .snake-arena[data-fs] .bar-scene {
-        display: none;
-    }
-}
-
-/* Pantalla completa en pantallas pequeñas: barra compacta en una fila (jugador • puntos • tiempo) */
-@media (max-width: 700px), (max-height: 520px) {
-    .snake-arena[data-fs] {
-        --bar-h: 44px;
-    }
-
-    .snake-arena[data-fs] .arena-bar {
-        grid-template-columns: minmax(0, 1fr) auto auto;
-        padding: 0.3rem 0.5rem;
-        gap: 0.4rem;
-        row-gap: 0;
-    }
-
-    .snake-arena[data-fs] .bar-time {
-        order: 3;
-        padding: 0.2rem 0.35rem;
-    }
-
-    .snake-arena[data-fs] .bar-time > span,
-    .snake-arena[data-fs] .bar-time .ui-icon,
-    .snake-arena[data-fs] .bar-label,
-    .snake-arena[data-fs] .bar-scene {
-        display: none;
-    }
-
-    .snake-arena[data-fs] .bar-player {
-        order: 1;
-    }
-
-    .snake-arena[data-fs] .bar-points {
-        order: 2;
-        flex-direction: row;
-        align-items: baseline;
-        gap: 0.25rem;
-    }
-
-    .snake-arena[data-fs] .bar-points::after {
-        content: "pts";
-        font-size: 0.7rem;
-        color: #475569;
-    }
-}
-
-@media (max-width: 700px) and (orientation: portrait) {
-    .snake-arena.is-online[data-fs] {
-        --board: min(calc((100dvh - 2 * var(--bar-h) - 44px) / 2), calc(100vw - 16px));
-        flex-direction: column;
-    }
-}
