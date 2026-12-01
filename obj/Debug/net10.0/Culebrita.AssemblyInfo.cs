@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Culebrita")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+6a159c0c1dedeea8f3dd06a0c2d1f4247ff93ad0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+bf2830396d19a3c56e8f117d0ddf25e4c0d999a4")]
 [assembly: System.Reflection.AssemblyProductAttribute("Culebrita")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Culebrita")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
