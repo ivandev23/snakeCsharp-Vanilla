@@ -307,7 +307,7 @@
 
     <div class="tennis-ranking-wrap">
         <TablaRankingTenis Ranking="_rankingTenis"
-                           PlayerId="_playerId"
+                           PlayerId="@_playerId"
                            JugadorActual="_jugadorActual"
                            OnUnirseClick="AbrirModalPerfil" />
     </div>
@@ -315,7 +315,7 @@
 
 <ModalPerfil Visible="_mostrarModalPerfil"
              Closing="_cerrandoModalPerfil"
-             PlayerId="_playerId"
+             PlayerId="@_playerId"
              RecordActual="0"
              DificultadActual="@FormatearDificultad(_dificultad)"
              JugadorActual="_jugadorActual"

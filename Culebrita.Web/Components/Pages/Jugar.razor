@@ -228,7 +228,7 @@
 {
     <div class="modal-backdrop @(_cerrandoModalRanking ? "closing" : "")" @onclick="CerrarModalesAsync">
         <TablaClasificacion Ranking="_ranking"
-                            PlayerId="_playerId"
+                            PlayerId="@_playerId"
                             JugadorActual="_jugadorActual"
                             ShowCloseButton="true"
                             IsModalGlass="true"
@@ -239,7 +239,7 @@
 
 <ModalPerfil Visible="_mostrarModalPerfil"
              Closing="_cerrandoModalPerfil"
-             PlayerId="_playerId"
+             PlayerId="@_playerId"
              RecordActual="_record"
              DificultadActual="@_dificultadActual.Nombre"
              JugadorActual="_jugadorActual"

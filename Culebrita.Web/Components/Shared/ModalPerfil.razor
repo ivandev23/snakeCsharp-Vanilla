@@ -359,7 +359,7 @@
             }
             else
             {
-                id = !string.IsNullOrWhiteSpace(PlayerId)
+                id = !string.IsNullOrWhiteSpace(PlayerId) && PlayerId != "_playerId"
                     ? PlayerId
                     : await JS.InvokeAsync<string>("snakeGame.getOrCreatePlayerId");
             }
