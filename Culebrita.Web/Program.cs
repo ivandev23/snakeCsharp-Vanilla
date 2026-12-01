@@ -2,6 +2,7 @@ using Culebrita.Web.Components;
 using Culebrita.Web.Hubs;
 using Culebrita.Web.Services;
 using Culebrita.Web.Services.Tenis;
+using Culebrita.Web.Services.Culebrita;
 using Microsoft.AspNetCore.HttpOverrides;
 
 CargarArchivoEnv();
@@ -27,10 +28,18 @@ builder.Services.AddSignalR(options =>
     options.KeepAliveInterval = TimeSpan.FromSeconds(5);
     options.ClientTimeoutInterval = TimeSpan.FromSeconds(15);
     options.MaximumReceiveMessageSize = 16 * 1024;
+})
+.AddHubOptions<CulebritaHub>(options =>
+{
+    options.KeepAliveInterval = TimeSpan.FromSeconds(5);
+    options.ClientTimeoutInterval = TimeSpan.FromSeconds(15);
+    options.MaximumReceiveMessageSize = 64 * 1024; // el tablero crece con la culebra
 });
 builder.Services.AddSingleton<RankingService>();
 builder.Services.AddSingleton<SalaTenisService>();
 builder.Services.AddHostedService<TenisLoopService>();
+builder.Services.AddSingleton<SalaCulebritaService>();
+builder.Services.AddHostedService<CulebritaLimpiezaService>();
 
 var app = builder.Build();
 
@@ -66,6 +75,7 @@ app.MapGet("/health", () => Results.Ok("ok"));
 
 app.MapStaticAssets();
 app.MapHub<TenisHub>("/hubs/tenis");
+app.MapHub<CulebritaHub>("/hubs/culebrita");
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

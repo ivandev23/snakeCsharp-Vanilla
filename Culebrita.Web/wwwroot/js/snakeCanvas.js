@@ -32,12 +32,17 @@
     const CAM_ZOOM_MS = 950;
 
     // ---------------- Motor local en cliente (60 FPS sin latencia de red) ----------------
+    // Velocidad CONSTANTE por dificultad (ms por casilla), como el Snake de Google:
+    // no acelera al comer. Normal ≈ 7,4 casillas/s.
     const SNAKE_DIFFS = {
-        Facil: { key: "Facil", nombre: "Fácil", initialMs: 195, minMs: 120, accel: 1 },
-        Normal: { key: "Normal", nombre: "Normal", initialMs: 120, minMs: 60, accel: 4 },
-        Dificil: { key: "Dificil", nombre: "Difícil", initialMs: 95, minMs: 46, accel: 5 },
-        Extremo: { key: "Extremo", nombre: "Extremo", initialMs: 78, minMs: 36, accel: 7 }
+        Facil: { key: "Facil", nombre: "Fácil", tickMs: 180 },
+        Normal: { key: "Normal", nombre: "Normal", tickMs: 135 },
+        Dificil: { key: "Dificil", nombre: "Difícil", tickMs: 105 },
+        Extremo: { key: "Extremo", nombre: "Extremo", tickMs: 80 }
     };
+
+    // Generador de números para las manzanas (en online se usa uno con semilla compartida)
+    let rngFn = Math.random;
 
     const DIRS = {
         up: { dx: 0, dy: -1 },
@@ -76,6 +81,11 @@
         modalOpen: false
     };
 
+    // Tiempo jugado (se pausa en pausa / fin); lo muestra la barra de cada tablero
+    let playedMs = 0;
+    let lastClockFrame = 0;
+    let clockLabelTimer = null;
+
     function engineContains(pt, ignoreTail = false) {
         const limit = ignoreTail && engine.snake.length > 1
             ? engine.snake.length - 1
@@ -93,8 +103,8 @@
         if (engine.snake.length < total * 0.75) {
             for (let i = 0; i < 256; i++) {
                 const cand = {
-                    x: Math.floor(Math.random() * engine.cols),
-                    y: Math.floor(Math.random() * engine.rows)
+                    x: Math.floor(rngFn() * engine.cols),
+                    y: Math.floor(rngFn() * engine.rows)
                 };
                 if (!engineContains(cand, false)) {
                     engine.food = cand;
@@ -111,7 +121,7 @@
             }
         }
         if (free.length === 0) return false;
-        engine.food = free[Math.floor(Math.random() * free.length)];
+        engine.food = free[Math.floor(rngFn() * free.length)];
         return true;
     }
 
@@ -159,6 +169,8 @@
             const cell = boardSize / (camCols || nextCols);
             spawnParticles(eatenPos.x - camShift, eatenPos.y - camShift, cell);
         }
+
+        onlineAfterSync(ateFood, eatenPos);
     }
 
     function notifyEngineHud(bannerText = null, bannerClass = null) {
@@ -188,7 +200,7 @@
         engine.dir = { dx: 1, dy: 0 };
         engine.dirQueue = [];
         engine.points = 0;
-        engine.tickMs = engine.diff.initialMs;
+        engine.tickMs = engine.diff.tickMs;
         engine.inWallGrace = false;
         engine.state = "Inicio";
         engine.recordAtStart = engine.record;
@@ -198,6 +210,7 @@
         engine.winterShown = false;
         engine.autumnShown = false;
         engine.phaseFreezeUntil = 0;
+        playedMs = 0;
         engineSpawnFood();
         particles = [];
 
@@ -287,23 +300,13 @@
             else if (engine.points === 45) eatenPos = expandEngineBoard(32, 32, eatenPos);
             else if (engine.points === 60) eatenPos = expandEngineBoard(38, 38, eatenPos);
 
-            if (engine.points === 45) {
-                engine.tickMs = Math.min(engine.diff.initialMs, engine.tickMs + 28);
-            } else if (engine.points >= 70) {
-                const extra = 2 + Math.floor((engine.points - 70) / 4);
-                const floorMs = Math.max(30, engine.diff.minMs - 20);
-                engine.tickMs = Math.max(floorMs, engine.tickMs - (engine.diff.accel + extra));
-            } else {
-                engine.tickMs = Math.max(engine.diff.minMs, engine.tickMs - engine.diff.accel);
-            }
-
             if (!engineSpawnFood()) {
                 engine.state = "Victoria";
             }
 
             // Avisos climáticos por puntos
             let phaseFreeze = false;
-            if (engine.points >= 70 && !engine.autumnShown) {
+            if (engine.points >= 60 && !engine.autumnShown) {
                 engine.stormShown = true;
                 engine.winterShown = true;
                 engine.autumnShown = true;
@@ -363,6 +366,7 @@
 
     function enqueueEngineDirection(dirName) {
         if (!engine.enabled || engine.modalOpen) return;
+        if (online.slot && !online.playing) return;
         const nextDir = DIRS[dirName];
         if (!nextDir) return;
 
@@ -390,8 +394,9 @@
         window.snakeAudio?.playTurn?.();
     }
 
-    function startEngineMatch() {
+    function startEngineMatch(fromOnline = false) {
         if (!engine.enabled || engine.state !== "Inicio") return;
+        if (online.slot && !fromOnline) return; // en online arranca el servidor
         engine.prevSnake = engine.snake.map(p => ({ x: p.x, y: p.y }));
         engine.state = "Jugando";
         window.snakeAudio?.setMusicMode?.("playing");
@@ -402,7 +407,7 @@
     }
 
     function toggleEnginePause() {
-        if (!engine.enabled) return;
+        if (!engine.enabled || online.slot) return; // en online no hay pausa
         if (engine.state === "Jugando") {
             engine.prevSnake = engine.snake.map(p => ({ x: p.x, y: p.y }));
             engine.state = "Pausado";
@@ -788,6 +793,11 @@
     }
 
     function renderFrame(now) {
+        if (engine.enabled && engine.state === "Jugando" && lastClockFrame) {
+            playedMs += Math.min(250, now - lastClockFrame);
+        }
+        lastClockFrame = now;
+
         if (engine.enabled && engine.state === "Jugando") {
             if (engine.phaseFreezeUntil > now) {
                 tickStartTime = now;
@@ -848,6 +858,8 @@
             updateAndDrawParticles();
         }
 
+        if (online.rival.canvas) drawRival(now);
+
         rafId = requestAnimationFrame(renderFrame);
     }
 
@@ -890,7 +902,7 @@
                         document.activeElement.blur();
                     }
                     if (engine.enabled) {
-                        if (engine.modalOpen) return;
+                        if (engine.modalOpen || online.slot) return;
                         if (engine.state === "Inicio") startEngineMatch();
                         else if (engine.state === "Jugando" || engine.state === "Pausado") toggleEnginePause();
                         else if (engine.state === "GameOver" || engine.state === "Victoria") resetEngine();
@@ -963,6 +975,425 @@
         }
     }
 
+    // =====================================================================
+    //  CULEBRITA ONLINE 1 vs 1
+    //  Cada uno mueve SU culebra en local (sin lag). El servidor arranca a los dos a la vez con la
+    //  misma semilla de manzanas, reenvía cada tablero al rival y decide quién pierde (el primero
+    //  que muere). El tablero del rival se dibuja en un segundo canvas con la misma interpolación.
+    // =====================================================================
+    const ONLINE_SESSION_KEY = "culebrita_online_sesion";
+
+    function seededRandom(seed) {
+        let a = seed >>> 0;
+        return () => {
+            a = (a + 0x6d2b79f5) >>> 0;
+            let r = Math.imul(a ^ (a >>> 15), 1 | a);
+            r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+            return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+        };
+    }
+
+    const online = {
+        connection: null,
+        slot: null,
+        code: null,
+        token: null,
+        playing: false,       // partida en curso (mi culebra se mueve)
+        starting: false,      // cuenta atrás
+        partida: 0,
+        startedAt: 0,
+        startTimer: null,
+        clockTimer: null,
+        hiddenTimer: null,
+        lastPoints: -1,
+        rival: {
+            canvas: null,
+            ctx: null,
+            wrapper: null,
+            observer: null,
+            snap: null,
+            receivedAt: 0,
+            particles: [],
+            cam: { cols: 20, fromCols: 20, targetCols: 20, shift: 0, fromShift: 0, zoomStart: 0 }
+        }
+    };
+
+    function onlineNotify(type, data = null) {
+        if (!dotNetRef) return;
+        dotNetRef.invokeMethodAsync("OnSnakeOnline", type, data == null ? null : String(data)).catch(() => {});
+    }
+
+    function onlineSend(method, ...args) {
+        const c = online.connection;
+        if (!c || c.state !== "Connected") return;
+        c.send(method, ...args).catch(() => {});
+    }
+
+    function onlineSaveSession() {
+        try { sessionStorage.setItem(ONLINE_SESSION_KEY, JSON.stringify({ code: online.code, token: online.token })); } catch { }
+    }
+
+    function onlineLoadSession() {
+        try {
+            const d = JSON.parse(sessionStorage.getItem(ONLINE_SESSION_KEY) || "null");
+            return d && d.code && d.token ? d : null;
+        } catch { return null; }
+    }
+
+    function onlineClearSession() {
+        try { sessionStorage.removeItem(ONLINE_SESSION_KEY); } catch { }
+    }
+
+    function onlineStopTimers() {
+        clearTimeout(online.startTimer);
+        clearInterval(online.clockTimer);
+        clearTimeout(online.hiddenTimer);
+        online.startTimer = online.clockTimer = online.hiddenTimer = null;
+    }
+
+    function onlineResetFields() {
+        onlineStopTimers();
+        online.slot = online.code = online.token = null;
+        online.playing = online.starting = false;
+        online.partida = 0;
+        online.lastPoints = -1;
+        online.rival.snap = null;
+        online.rival.particles = [];
+        rngFn = Math.random;
+        clearRivalCanvas();
+    }
+
+    function onlineEndSession() {
+        onlineResetFields();
+        onlineClearSession();
+        if (engine.enabled) resetEngine(engine.diff.key);
+    }
+
+    function updateClockLabels() {
+        const ms = playedMs;
+        const s = Math.max(0, Math.floor(ms / 1000));
+        const txt = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+        document.querySelectorAll("[data-snake-time]").forEach(el => { el.textContent = txt; });
+    }
+
+    async function onlineConnect() {
+        if (online.connection && online.connection.state === "Connected") return online.connection;
+        if (!window.signalR) throw new Error("No se cargó SignalR");
+
+        const conn = new window.signalR.HubConnectionBuilder()
+            .withUrl("/hubs/culebrita")
+            .withAutomaticReconnect([0, 700, 1500, 3000, 5000])
+            .configureLogging(window.signalR.LogLevel.Warning)
+            .build();
+        conn.serverTimeoutInMilliseconds = 12000;
+        conn.keepAliveIntervalInMilliseconds = 4000;
+
+        conn.on("Sala", (info) => onlineNotify("sala", JSON.stringify(info)));
+        conn.on("Comienza", (msg) => onlineStartCountdown(msg));
+        conn.on("Rival", (snap) => applyRivalSnapshot(snap));
+        conn.on("Fin", (msg) => onlineFinish(msg));
+        conn.on("RivalSalio", (msg) => onlineNotify("rival_salio", msg));
+        conn.on("SalaCerrada", (msg) => {
+            onlineEndSession();
+            onlineNotify("sala_cerrada", msg);
+        });
+        conn.onreconnecting(() => { if (online.slot) onlineNotify("reconectando"); });
+        conn.onreconnected(async () => {
+            if (!online.code || !online.token) return;
+            try {
+                const res = await conn.invoke("Reconectar", online.code, online.token);
+                if (res && res.ok) onlineNotify("reconectado");
+                else { onlineEndSession(); onlineNotify("sala_cerrada", (res && res.error) || "La sala ya no existe."); }
+            } catch {
+                onlineEndSession();
+                onlineNotify("desconectado");
+            }
+        });
+        conn.onclose(() => {
+            if (online.connection !== conn) return;
+            online.connection = null;
+            if (online.slot) {
+                onlineEndSession();
+                onlineNotify("desconectado");
+            }
+        });
+
+        await conn.start();
+        online.connection = conn;
+        return conn;
+    }
+
+    function onlineBeginSession(res) {
+        onlineResetFields();
+        online.code = res.codigo;
+        online.slot = res.slot;
+        online.token = res.token;
+        onlineSaveSession();
+        if (engine.enabled) resetEngine(engine.diff.key);
+    }
+
+    async function onlineLeave() {
+        const conn = online.connection;
+        onlineResetFields();
+        onlineClearSession();
+        online.connection = null;
+        if (engine.enabled) resetEngine(engine.diff.key);
+        if (conn) {
+            try { await conn.invoke("SalirSala"); } catch { }
+            try { await conn.stop(); } catch { }
+        }
+    }
+
+    const publicRes = (r) => ({ ok: !!(r && r.ok), error: (r && r.error) || null, codigo: (r && r.codigo) || null, slot: (r && r.slot) || 0 });
+
+    // ---------- Partida ----------
+
+    function onlineStartCountdown(msg) {
+        if (!online.slot || !msg) return;
+        onlineStopTimers();
+        online.partida = msg.partida;
+        online.playing = false;
+        online.starting = true;
+        online.lastPoints = -1;
+        online.rival.snap = null;
+        online.rival.particles = [];
+
+        // Misma semilla para los dos: las manzanas salen en el mismo orden al principio
+        rngFn = seededRandom(msg.semilla || 1);
+        resetEngine(SNAKE_DIFFS[msg.dificultad] ? msg.dificultad : "Normal");
+        updateClockLabels();
+        onlineNotify("cuenta", String(msg.cuentaMs || 3000));
+
+        online.startTimer = setTimeout(() => {
+            online.starting = false;
+            online.playing = true;
+            online.startedAt = performance.now();
+            startEngineMatch(true);
+            onlineNotify("jugando");
+            sendOwnState(false, null);
+            if (document.hidden) onlineArmHiddenForfeit();
+        }, msg.cuentaMs || 3000);
+    }
+
+    function onlineFinish(msg) {
+        if (!online.slot || !msg) return;
+        const won = msg.ganador === online.slot;
+        online.playing = false;
+        online.starting = false;
+        onlineStopTimers();
+        updateClockLabels();
+        if (engine.state === "Jugando" || engine.state === "Pausado" || engine.state === "Inicio") {
+            engine.prevSnake = engine.snake.map(p => ({ x: p.x, y: p.y }));
+            engine.state = "Terminado";
+            syncEngineSnapshot(false, null, true);
+        }
+        if (won) window.snakeAudio?.playVictory?.();
+        window.snakeAudio?.setMusicMode?.("menu");
+        onlineNotify("fin", JSON.stringify(msg));
+    }
+
+    function flat(list) {
+        const out = new Array(list.length * 2);
+        for (let i = 0; i < list.length; i++) { out[i * 2] = list[i].x; out[i * 2 + 1] = list[i].y; }
+        return out;
+    }
+
+    function unflat(arr) {
+        const out = [];
+        for (let i = 0; i + 1 < (arr || []).length; i += 2) out.push({ x: arr[i], y: arr[i + 1] });
+        return out;
+    }
+
+    function sendOwnState(ateFood, eatenPos) {
+        onlineSend("Estado", {
+            m: online.partida,
+            p: engine.points,
+            c: engine.cols,
+            r: engine.rows,
+            s: flat(engine.snake),
+            ps: flat(engine.prevSnake),
+            f: [engine.food.x, engine.food.y],
+            d: [engine.dir.dx, engine.dir.dy],
+            st: engine.state,
+            t: engine.inWallGrace ? Math.max(engine.tickMs, 115) : engine.tickMs,
+            e: ateFood && eatenPos ? [eatenPos.x, eatenPos.y] : null,
+            fz: engine.phaseFreezeUntil > performance.now() ? 1 : 0
+        });
+        if (engine.points !== online.lastPoints) {
+            online.lastPoints = engine.points;
+            onlineNotify("puntos", String(engine.points));
+        }
+    }
+
+    // Se llama tras cada cambio del motor local
+    function onlineAfterSync(ateFood, eatenPos) {
+        if (!online.slot || !online.playing) return;
+        sendOwnState(ateFood, eatenPos);
+        if (engine.state === "GameOver") {
+            online.playing = false;
+            onlineStopTimers();
+            onlineSend("Muerte", engine.points, "choque");
+        }
+    }
+
+    function onlineArmHiddenForfeit() {
+        clearTimeout(online.hiddenTimer);
+        online.hiddenTimer = setTimeout(() => {
+            if (!online.playing || !document.hidden) return;
+            online.playing = false;
+            engine.state = "Terminado";
+            onlineSend("Muerte", engine.points, "abandono");
+        }, 3000);
+    }
+
+    function onOnlineVisibility() {
+        if (!online.playing) return;
+        if (document.hidden) onlineArmHiddenForfeit();
+        else clearTimeout(online.hiddenTimer);
+    }
+
+    // ---------- Tablero del rival ----------
+
+    function sizeRivalCanvas() {
+        const r = online.rival;
+        if (!r.canvas || !r.wrapper) return;
+        const rect = r.wrapper.getBoundingClientRect();
+        const size = Math.max(10, Math.floor(Math.min(rect.width, rect.height || rect.width)));
+        const dpr = window.devicePixelRatio || 1;
+        r.canvas.style.width = `${size}px`;
+        r.canvas.style.height = `${size}px`;
+        r.canvas.width = Math.floor(size * dpr);
+        r.canvas.height = Math.floor(size * dpr);
+        r.ctx = r.canvas.getContext("2d");
+        r.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function clearRivalCanvas() {
+        const r = online.rival;
+        if (r.ctx && r.canvas) r.ctx.clearRect(0, 0, r.canvas.width, r.canvas.height);
+    }
+
+    function applyRivalSnapshot(m) {
+        if (!online.slot || !m || m.m !== online.partida) return;
+        const r = online.rival;
+        const now = performance.now();
+        const snap = {
+            cols: m.c || 20,
+            rows: m.r || 20,
+            snake: unflat(m.s),
+            prevSnake: unflat(m.ps),
+            food: { x: m.f?.[0] ?? 0, y: m.f?.[1] ?? 0 },
+            dir: { dx: m.d?.[0] ?? 1, dy: m.d?.[1] ?? 0 },
+            state: m.st === "Jugando" && m.fz ? "Pausado" : m.st,
+            tickMs: m.t || 135,
+            points: m.p || 0
+        };
+
+        const cam = r.cam;
+        if (snap.cols !== cam.targetCols) {
+            if (snap.cols > cam.targetCols) {
+                cam.fromCols = cam.cols;
+                cam.fromShift = cam.shift + (snap.cols - cam.targetCols) / 2;
+                cam.targetCols = snap.cols;
+                cam.zoomStart = now;
+            } else {
+                cam.cols = cam.fromCols = cam.targetCols = snap.cols;
+                cam.shift = cam.fromShift = 0;
+            }
+        }
+
+        if (m.e && r.canvas) {
+            const dpr = window.devicePixelRatio || 1;
+            const cell = (r.canvas.width / dpr) / (cam.cols || snap.cols);
+            spawnParticles(m.e[0] - cam.shift, m.e[1] - cam.shift, cell, r.particles);
+        }
+
+        r.snap = snap;
+        r.receivedAt = now;
+    }
+
+    function drawRival(now) {
+        const r = online.rival;
+        if (!r.ctx || !r.canvas) return;
+        const dpr = window.devicePixelRatio || 1;
+        const size = r.canvas.width / dpr;
+        r.ctx.clearRect(0, 0, size, size);
+        const snap = r.snap;
+        if (!snap) {
+            drawGrid(size, 20, 20, r.ctx, size, 0, 20, 20);
+            return;
+        }
+
+        const cam = r.cam;
+        const elapsed = now - cam.zoomStart;
+        if (elapsed < CAM_ZOOM_MS && cam.fromCols !== cam.targetCols) {
+            const raw = Math.min(1, Math.max(0, elapsed / CAM_ZOOM_MS));
+            const ease = 1 - Math.pow(1 - raw, 3);
+            cam.cols = cam.fromCols + (cam.targetCols - cam.fromCols) * ease;
+            cam.shift = cam.fromShift * (1 - ease);
+        } else {
+            cam.cols = cam.targetCols;
+            cam.shift = 0;
+        }
+
+        const cell = size / cam.cols;
+        const t = snap.state === "Jugando" ? Math.min(1, Math.max(0, (now - r.receivedAt) / Math.max(16, snap.tickMs))) : 1;
+        drawGrid(size, cam.cols, cam.cols, r.ctx, size, cam.shift, snap.cols, snap.rows);
+        r.ctx.save();
+        if (cam.shift !== 0) r.ctx.translate(-cam.shift * cell, -cam.shift * cell);
+        drawApple(snap.food, cell, now, r.ctx);
+        drawSnake(snap, cell, t, r.ctx);
+        r.ctx.restore();
+        updateAndDrawParticles(r.ctx, r.particles);
+    }
+
+    // ---------- Pantalla completa (botón [data-snake-fs] o tecla F) ----------
+    let arenaEl = null;
+    let pseudoFs = false;
+    const arenaIsFs = () => !!arenaEl && (document.fullscreenElement === arenaEl || pseudoFs);
+
+    function onArenaFsChange() {
+        if (!arenaEl) return;
+        const on = arenaIsFs();
+        if (on) arenaEl.setAttribute("data-fs", pseudoFs ? "pseudo" : "native");
+        else arenaEl.removeAttribute("data-fs");
+        document.documentElement.classList.toggle("tennis-fs-lock", on);
+        dotNetRef?.invokeMethodAsync("OnSnakeFullscreen", on).catch(() => {});
+        // Los tableros cambian de tamaño: recalcula los canvas
+        setTimeout(() => { resizeCanvas(); sizeRivalCanvas(); }, 60);
+    }
+
+    async function toggleArenaFs() {
+        if (!arenaEl) return;
+        if (arenaIsFs()) {
+            if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch { } }
+            pseudoFs = false;
+            onArenaFsChange();
+            return;
+        }
+        if (arenaEl.requestFullscreen) {
+            try { await arenaEl.requestFullscreen({ navigationUI: "hide" }); return; } catch { }
+        }
+        pseudoFs = true;
+        onArenaFsChange();
+    }
+
+    function onArenaClick(e) {
+        if (e.target?.closest?.("[data-snake-fs]")) {
+            e.preventDefault();
+            e.stopPropagation();
+            e.target.closest("button")?.blur();
+            toggleArenaFs();
+        }
+    }
+
+    function onArenaKey(e) {
+        const tag = e.target?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || e.ctrlKey || e.metaKey || e.altKey) return;
+        if ((e.key === "f" || e.key === "F") && !e.repeat) toggleArenaFs();
+        else if (e.key === "Escape" && pseudoFs) toggleArenaFs();
+    }
+
     window.snakeGame = {
         init(canvasElement, wrapperElement, netRef) {
             this.dispose();
@@ -985,7 +1416,16 @@
             if (boardWrapper) resizeObserver.observe(boardWrapper);
 
             bindInputListeners();
+            document.addEventListener("visibilitychange", onOnlineVisibility);
+            clockLabelTimer = setInterval(updateClockLabels, 250);
             rafId = requestAnimationFrame(renderFrame);
+        },
+
+        setArena(el) {
+            arenaEl = el || null;
+            document.addEventListener("click", onArenaClick, true);
+            document.addEventListener("fullscreenchange", onArenaFsChange);
+            window.addEventListener("keydown", onArenaKey);
         },
 
         initLocal(canvasElement, wrapperElement, netRef, difficultyKey = "Normal", initialRecord = 0) {
@@ -1016,6 +1456,77 @@
 
         setModalOpen(isOpen) {
             engine.modalOpen = !!isOpen;
+        },
+
+        // ---- Online ----
+        setRivalBoard(canvasEl, wrapperEl) {
+            const r = online.rival;
+            if (r.observer) r.observer.disconnect();
+            r.canvas = canvasEl || null;
+            r.wrapper = wrapperEl || null;
+            r.ctx = null;
+            if (r.canvas && r.wrapper) {
+                sizeRivalCanvas();
+                r.observer = new ResizeObserver(() => sizeRivalCanvas());
+                r.observer.observe(r.wrapper);
+            }
+        },
+
+        async onlineCreate(name, playerId) {
+            await onlineLeave();
+            try { await onlineConnect(); } catch { return publicRes({ error: "No se pudo conectar con el servidor." }); }
+            const res = await online.connection.invoke("CrearSala", name || "", playerId || "");
+            if (res && res.ok) onlineBeginSession(res);
+            return publicRes(res);
+        },
+
+        async onlineJoin(code, name, playerId) {
+            await onlineLeave();
+            try { await onlineConnect(); } catch { return publicRes({ error: "No se pudo conectar con el servidor." }); }
+            const res = await online.connection.invoke("UnirseSala", code || "", name || "", playerId || "");
+            if (res && res.ok) onlineBeginSession(res);
+            else {
+                const c = online.connection;
+                online.connection = null;
+                try { await c?.stop(); } catch { }
+            }
+            return publicRes(res);
+        },
+
+        async onlineResume() {
+            const saved = onlineLoadSession();
+            if (!saved) return null;
+            try {
+                await onlineConnect();
+                const res = await online.connection.invoke("Reconectar", saved.code, saved.token);
+                if (res && res.ok) {
+                    onlineBeginSession(res);
+                    // Si había una partida en curso, al recargar se perdió el tablero: cuenta como derrota
+                    onlineSend("Muerte", 0, "recarga");
+                    return publicRes(res);
+                }
+            } catch { }
+            onlineClearSession();
+            const c = online.connection;
+            online.connection = null;
+            try { await c?.stop(); } catch { }
+            return null;
+        },
+
+        async onlineLeave() {
+            await onlineLeave();
+        },
+
+        onlineReady(ready) {
+            onlineSend("Listo", !!ready);
+        },
+
+        onlineConfigure(difficultyKey) {
+            onlineSend("Configurar", difficultyKey);
+        },
+
+        isOnline() {
+            return !!online.slot;
         },
 
         updateState(snapshot) {
@@ -1242,6 +1753,22 @@
             touchStartHandler = null;
             touchMoveHandler = null;
             touchEndHandler = null;
+            document.removeEventListener("visibilitychange", onOnlineVisibility);
+            clearInterval(clockLabelTimer);
+            clockLabelTimer = null;
+            document.removeEventListener("click", onArenaClick, true);
+            document.removeEventListener("fullscreenchange", onArenaFsChange);
+            window.removeEventListener("keydown", onArenaKey);
+            if (arenaIsFs()) {
+                if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+                document.documentElement.classList.remove("tennis-fs-lock");
+            }
+            pseudoFs = false;
+            arenaEl = null;
+            if (online.connection || online.slot) onlineLeave();
+            if (online.rival.observer) online.rival.observer.disconnect();
+            online.rival.observer = null;
+            online.rival.canvas = online.rival.ctx = online.rival.wrapper = null;
             engine.enabled = false;
             dotNetRef = null;
         }

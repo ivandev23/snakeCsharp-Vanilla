@@ -39,3 +39,15 @@ CREATE TABLE IF NOT EXISTS tenis_partidas_online (
 
 CREATE INDEX IF NOT EXISTS idx_tenis_partidas_online_fecha
     ON tenis_partidas_online (fecha DESC);
+
+-- Cuentas opcionales (usuario + contraseña con hash PBKDF2) para abrir un perfil en otro dispositivo
+CREATE TABLE IF NOT EXISTS cuentas_jugadores (
+    id TEXT PRIMARY KEY,
+    usuario VARCHAR(20) NOT NULL,
+    password_hash TEXT NOT NULL,
+    creada TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    actualizada TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_cuentas_jugadores_usuario
+    ON cuentas_jugadores (lower(usuario));

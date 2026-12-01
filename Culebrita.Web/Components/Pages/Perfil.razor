@@ -1,0 +1,563 @@
+@page "/perfil"
+@rendermode InteractiveServer
+@using Culebrita.Web.Services
+@inject IJSRuntime JS
+@inject RankingService RankingService
+
+<PageTitle>Mi perfil — Culebrita</PageTitle>
+
+<main class="profile-page">
+    <header class="profile-topbar">
+        <div class="brand">
+            <a href="/" class="icon-btn" title="Volver al inicio" aria-label="Volver al inicio">
+                <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <use href="@($"{Assets["icons.svg"]}#arrow-left")" />
+                </svg>
+            </a>
+            <h1 class="brand-title">Mi perfil</h1>
+        </div>
+        <nav class="profile-nav">
+            <a href="/jugar" class="btn-secondary compact-btn">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#snake")" /></svg>
+                <span>Culebrita</span>
+            </a>
+            <a href="/tenis" class="btn-secondary compact-btn">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#tennis")" /></svg>
+                <span>Tenis</span>
+            </a>
+        </nav>
+    </header>
+
+    @if (!_cargado)
+    {
+        <p class="profile-muted">Cargando…</p>
+    }
+    else
+    {
+        <!-- Perfiles guardados en este navegador -->
+        <section class="profile-card">
+            <div class="profile-card-head">
+                <h2>Perfiles en este dispositivo</h2>
+                <span class="profile-count">@_perfiles.Count / 2</span>
+            </div>
+
+            <div class="profile-switcher">
+                @foreach (var p in _perfiles)
+                {
+                    var activo = p.Id == _activoId;
+                    <div class="profile-chip @(activo ? "active" : "")">
+                        <button type="button" class="profile-chip-main" @onclick="() => ActivarAsync(p.Id)" disabled="@_ocupado">
+                            @if (!string.IsNullOrWhiteSpace(p.FotoDataUrl))
+                            {
+                                <img class="avatar-circle sm" src="@p.FotoDataUrl" alt="@p.Nombre" />
+                            }
+                            else
+                            {
+                                <span class="avatar-circle sm">@Inicial(p.Nombre)</span>
+                            }
+                            <span class="profile-chip-name">@p.Nombre</span>
+                            @if (activo)
+                            {
+                                <span class="me-tag">En uso</span>
+                            }
+                        </button>
+                        <button type="button" class="profile-chip-remove" title="Quitar de este dispositivo" aria-label="Quitar @p.Nombre de este dispositivo" @onclick="() => _confirmarQuitar = p.Id">×</button>
+                    </div>
+                }
+
+                @if (_perfiles.Count < 2)
+                {
+                    <button type="button" class="btn-secondary compact-btn" @onclick='() => Mostrar("crear")'>+ Nuevo perfil</button>
+                    <button type="button" class="btn-secondary compact-btn" @onclick='() => Mostrar("login")'>Iniciar sesión</button>
+                }
+            </div>
+
+            @if (_confirmarQuitar is not null)
+            {
+                var p = _perfiles.FirstOrDefault(x => x.Id == _confirmarQuitar);
+                <div class="profile-confirm">
+                    <p>
+                        ¿Quitar <strong>@p?.Nombre</strong> de este dispositivo?
+                        @if (_usuarios.TryGetValue(_confirmarQuitar, out var u) && u is not null)
+                        {
+                            <span>Podrás volver a abrirlo con tu usuario <strong>@u</strong>.</span>
+                        }
+                        else
+                        {
+                            <span class="profile-warn">Este perfil no tiene usuario y contraseña: si lo quitas no podrás recuperarlo.</span>
+                        }
+                    </p>
+                    <div class="profile-actions">
+                        <button type="button" class="btn-secondary compact-btn" @onclick="() => _confirmarQuitar = null">Cancelar</button>
+                        <button type="button" class="btn-primary compact-btn danger" @onclick="QuitarAsync">Quitar</button>
+                    </div>
+                </div>
+            }
+
+            @if (_perfiles.Count >= 2 && _panel is "crear" or "login")
+            {
+                <p class="profile-muted">Ya hay 2 perfiles en este dispositivo (el máximo). Quita uno para añadir otro.</p>
+            }
+        </section>
+
+        @if (_panel == "login" && _perfiles.Count < 2)
+        {
+            <section class="profile-card">
+                <h2>Iniciar sesión</h2>
+                <p class="profile-muted">Abre aquí un perfil que creaste en otro dispositivo, con su usuario y contraseña.</p>
+                <form class="profile-form" @onsubmit="IniciarSesionAsync" @onsubmit:preventDefault>
+                    <label>Usuario
+                        <input class="text-input" @bind="_loginUsuario" autocomplete="username" maxlength="20" />
+                    </label>
+                    <label>Contraseña
+                        <input class="text-input" type="password" @bind="_loginPassword" autocomplete="current-password" maxlength="128" />
+                    </label>
+                    <div class="profile-actions">
+                        <button type="button" class="btn-secondary compact-btn" @onclick='() => Mostrar(null)'>Cancelar</button>
+                        <button type="submit" class="btn-primary compact-btn" disabled="@_ocupado">Entrar</button>
+                    </div>
+                </form>
+            </section>
+        }
+
+        @if (_panel == "crear" && _perfiles.Count < 2)
+        {
+            <section class="profile-card">
+                <h2>Nuevo perfil</h2>
+                <div class="profile-edit">
+                    <div class="profile-photo-col">
+                        @if (!string.IsNullOrWhiteSpace(_fotoNueva))
+                        {
+                            <img class="avatar-circle lg" src="@_fotoNueva" alt="Foto" />
+                        }
+                        else
+                        {
+                            <span class="avatar-circle lg">@Inicial(_nombreNuevo)</span>
+                        }
+                        <label class="btn-secondary compact-btn file-btn">
+                            Elegir foto
+                            <input type="file" accept="image/*" @ref="_fotoNuevaInput" @onchange="() => LeerFotoAsync(true)" />
+                        </label>
+                    </div>
+                    <form class="profile-form" @onsubmit="CrearPerfilAsync" @onsubmit:preventDefault>
+                        <label>Nombre (lo que ven los demás)
+                            <input class="text-input" @bind="_nombreNuevo" maxlength="24" />
+                        </label>
+                        <div class="profile-actions">
+                            <button type="button" class="btn-secondary compact-btn" @onclick='() => Mostrar(null)'>Cancelar</button>
+                            <button type="submit" class="btn-primary compact-btn" disabled="@_ocupado">Crear perfil</button>
+                        </div>
+                    </form>
+                </div>
+            </section>
+        }
+
+        @if (_jugador is null)
+        {
+            @if (_panel is null)
+            {
+                <section class="profile-card profile-empty">
+                    <h2>Todavía no tienes un perfil aquí</h2>
+                    <p class="profile-muted">Crea uno para salir en los rankings, o inicia sesión si ya lo tienes en otro dispositivo.</p>
+                    <div class="profile-actions">
+                        <button type="button" class="btn-primary compact-btn" @onclick='() => Mostrar("crear")'>Crear perfil</button>
+                        <button type="button" class="btn-secondary compact-btn" @onclick='() => Mostrar("login")'>Iniciar sesión</button>
+                    </div>
+                </section>
+            }
+        }
+        else
+        {
+            <!-- Vista del perfil en uso -->
+            <section class="profile-card profile-hero">
+                @if (!string.IsNullOrWhiteSpace(_jugador.FotoDataUrl))
+                {
+                    <img class="avatar-circle lg" src="@_jugador.FotoDataUrl" alt="@_jugador.Nombre" />
+                }
+                else
+                {
+                    <span class="avatar-circle lg">@Inicial(_jugador.Nombre)</span>
+                }
+                <div class="profile-hero-text">
+                    <h2>@_jugador.Nombre</h2>
+                    <span class="profile-muted">
+                        @(_usuarioActivo is null ? "Sin usuario (solo en este dispositivo)" : $"Usuario: {_usuarioActivo}") •
+                        Desde @_jugador.FechaRegistro.ToLocalTime().ToString("dd/MM/yyyy")
+                    </span>
+                </div>
+            </section>
+
+            <section class="profile-stats">
+                <div class="profile-stat">
+                    <span>Récord Culebrita</span>
+                    <strong class="mono-val">@_jugador.MejorPuntaje pts</strong>
+                    <small>@_jugador.DificultadMejorPuntaje</small>
+                </div>
+                <div class="profile-stat">
+                    <span>Tenis vs CPU (mejor tiempo)</span>
+                    <strong class="mono-val">@(_tenis is null ? "—" : TablaRankingTenis.FormatearTiempo(_tenis.MejorTiempoMs))</strong>
+                    <small>@(_tenis is null ? "Gana un set contra la CPU" : $"{_tenis.DificultadMejorTiempo} • {_tenis.JuegosMeta} juegos")</small>
+                </div>
+                <div class="profile-stat">
+                    <span>Tenis online</span>
+                    <strong class="mono-val">@(_online?.Victorias ?? 0) V • @(_online?.Derrotas ?? 0) D</strong>
+                    <small>@(_online is null || _online.Partidas == 0 ? "Sin partidas todavía" : $"{_online.Partidas} partidas")</small>
+                </div>
+            </section>
+
+            <section class="profile-card">
+                <h2>Editar perfil</h2>
+                <div class="profile-edit">
+                    <div class="profile-photo-col">
+                        @if (!string.IsNullOrWhiteSpace(_fotoEdit))
+                        {
+                            <img class="avatar-circle lg" src="@_fotoEdit" alt="Foto" />
+                        }
+                        else
+                        {
+                            <span class="avatar-circle lg">@Inicial(_nombreEdit)</span>
+                        }
+                        <label class="btn-secondary compact-btn file-btn">
+                            Cambiar foto
+                            <input type="file" accept="image/*" @ref="_fotoEditInput" @onchange="() => LeerFotoAsync(false)" />
+                        </label>
+                        @if (!string.IsNullOrWhiteSpace(_fotoEdit))
+                        {
+                            <button type="button" class="link-btn" @onclick="() => _fotoEdit = null">Quitar foto</button>
+                        }
+                    </div>
+                    <form class="profile-form" @onsubmit="GuardarPerfilAsync" @onsubmit:preventDefault>
+                        <label>Nombre (lo que ven los demás)
+                            <input class="text-input" @bind="_nombreEdit" maxlength="24" />
+                        </label>
+                        <div class="profile-actions">
+                            <button type="submit" class="btn-primary compact-btn" disabled="@_ocupado">Guardar cambios</button>
+                        </div>
+                    </form>
+                </div>
+            </section>
+
+            <section class="profile-card">
+                <h2>@(_usuarioActivo is null ? "Usuario y contraseña" : "Tu cuenta")</h2>
+                <p class="profile-muted">
+                    @if (_usuarioActivo is null)
+                    {
+                        <span>Ponle un usuario y una contraseña a este perfil para abrirlo en otro dispositivo (sin correo). Si no, el perfil solo vive en este navegador.</span>
+                    }
+                    else
+                    {
+                        <span>Inicia sesión en otro dispositivo con <strong>@_usuarioActivo</strong> y tu contraseña. Aquí puedes cambiar el usuario o la contraseña.</span>
+                    }
+                </p>
+                <form class="profile-form" @onsubmit="GuardarCuentaAsync" @onsubmit:preventDefault>
+                    <label>Usuario
+                        <input class="text-input" @bind="_cuentaUsuario" autocomplete="username" maxlength="20" placeholder="ej. nico_23" />
+                    </label>
+                    @if (_usuarioActivo is not null)
+                    {
+                        <label>Contraseña actual
+                            <input class="text-input" type="password" @bind="_cuentaActual" autocomplete="current-password" maxlength="128" />
+                        </label>
+                    }
+                    <label>@(_usuarioActivo is null ? "Contraseña" : "Nueva contraseña (opcional)")
+                        <input class="text-input" type="password" @bind="_cuentaNueva" autocomplete="new-password" maxlength="128" />
+                    </label>
+                    <label>Repite la contraseña
+                        <input class="text-input" type="password" @bind="_cuentaRepetir" autocomplete="new-password" maxlength="128" />
+                    </label>
+                    <div class="profile-actions">
+                        <button type="submit" class="btn-primary compact-btn" disabled="@_ocupado">
+                            @(_usuarioActivo is null ? "Crear usuario" : "Guardar cuenta")
+                        </button>
+                    </div>
+                </form>
+            </section>
+        }
+
+        @if (_mensaje is not null)
+        {
+            <p class="profile-msg @(_mensajeError ? "error" : "ok")" role="status">@_mensaje</p>
+        }
+    }
+</main>
+
+@code {
+    private sealed class PerfilNavegador
+    {
+        public string Id { get; set; } = "";
+        public string Nombre { get; set; } = "";
+        public string? FotoDataUrl { get; set; }
+    }
+
+    private sealed class QuitarResultado
+    {
+        public List<PerfilNavegador> Profiles { get; set; } = [];
+        public string? NewActiveId { get; set; }
+    }
+
+    private bool _cargado;
+    private bool _ocupado;
+    private string? _panel;               // null | "crear" | "login"
+    private string? _confirmarQuitar;
+    private string? _mensaje;
+    private bool _mensajeError;
+
+    private List<PerfilNavegador> _perfiles = [];
+    private readonly Dictionary<string, string?> _usuarios = [];
+    private string? _activoId;
+    private JugadorRanking? _jugador;
+    private string? _usuarioActivo;
+    private JugadorRankingTenis? _tenis;
+    private JugadorRankingOnline? _online;
+
+    private string _nombreEdit = "";
+    private string? _fotoEdit;
+    private ElementReference _fotoEditInput;
+
+    private string _nombreNuevo = "";
+    private string? _fotoNueva;
+    private ElementReference _fotoNuevaInput;
+
+    private string? _loginUsuario;
+    private string? _loginPassword;
+
+    private string? _cuentaUsuario;
+    private string? _cuentaActual;
+    private string? _cuentaNueva;
+    private string? _cuentaRepetir;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await RecargarAsync();
+        _cargado = true;
+        StateHasChanged();
+    }
+
+    private async Task RecargarAsync()
+    {
+        _perfiles = await JS.InvokeAsync<List<PerfilNavegador>>("snakeGame.getBrowserProfiles") ?? [];
+        _activoId = await JS.InvokeAsync<string>("snakeGame.getOrCreatePlayerId");
+
+        _usuarios.Clear();
+        foreach (var p in _perfiles)
+            _usuarios[p.Id] = await RankingService.ObtenerUsuarioAsync(p.Id);
+
+        _jugador = string.IsNullOrWhiteSpace(_activoId) ? null : await RankingService.ObtenerPorIdAsync(_activoId);
+        if (_jugador is null)
+        {
+            _usuarioActivo = null;
+            _tenis = null;
+            _online = null;
+            return;
+        }
+
+        _usuarioActivo = await RankingService.ObtenerUsuarioAsync(_jugador.Id);
+        _nombreEdit = _jugador.Nombre;
+        _fotoEdit = _jugador.FotoDataUrl;
+        _cuentaUsuario = _usuarioActivo ?? Sugerencia(_jugador.Nombre);
+        _cuentaActual = _cuentaNueva = _cuentaRepetir = null;
+
+        try
+        {
+            _tenis = (await RankingService.ObtenerRankingTenisAsync()).FirstOrDefault(t => t.Id == _jugador.Id);
+            _online = (await RankingService.ObtenerRankingOnlineAsync(1000)).FirstOrDefault(o => o.Id == _jugador.Id);
+        }
+        catch
+        {
+            _tenis = null;
+            _online = null;
+        }
+
+        // Mantiene el nombre/foto del navegador al día
+        await JS.InvokeAsync<object>("snakeGame.saveBrowserProfile", new { id = _jugador.Id, nombre = _jugador.Nombre, fotoDataUrl = _jugador.FotoDataUrl });
+        _perfiles = await JS.InvokeAsync<List<PerfilNavegador>>("snakeGame.getBrowserProfiles") ?? [];
+    }
+
+    private void Mostrar(string? panel)
+    {
+        _panel = panel;
+        _mensaje = null;
+        if (panel == "crear")
+        {
+            _nombreNuevo = "";
+            _fotoNueva = null;
+        }
+    }
+
+    private void Aviso(string texto, bool error = false)
+    {
+        _mensaje = texto;
+        _mensajeError = error;
+    }
+
+    private async Task ActivarAsync(string id)
+    {
+        if (id == _activoId) return;
+        _ocupado = true;
+        try
+        {
+            await JS.InvokeAsync<string>("snakeGame.setActivePlayerId", id);
+            _panel = null;
+            await RecargarAsync();
+            Aviso("Perfil cambiado.");
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+
+    private async Task QuitarAsync()
+    {
+        var id = _confirmarQuitar;
+        _confirmarQuitar = null;
+        if (id is null) return;
+        await JS.InvokeAsync<QuitarResultado>("snakeGame.removeBrowserProfile", id);
+        await RecargarAsync();
+        Aviso("Perfil quitado de este dispositivo.");
+    }
+
+    private async Task LeerFotoAsync(bool nuevo)
+    {
+        var dataUrl = await JS.InvokeAsync<string?>("snakeGame.resizeAvatarFromInput", nuevo ? _fotoNuevaInput : _fotoEditInput);
+        if (dataUrl is null)
+        {
+            Aviso("No se pudo leer esa imagen. Prueba con PNG, JPG o WEBP.", true);
+            return;
+        }
+        if (nuevo) _fotoNueva = dataUrl;
+        else _fotoEdit = dataUrl;
+    }
+
+    private async Task CrearPerfilAsync()
+    {
+        if (_perfiles.Count >= 2)
+        {
+            Aviso("Ya hay 2 perfiles en este dispositivo. Quita uno primero.", true);
+            return;
+        }
+        _ocupado = true;
+        try
+        {
+            // El primero reutiliza el id del navegador (conserva el récord local); el segundo es nuevo
+            var id = _perfiles.Count == 0 && _jugador is null && !string.IsNullOrWhiteSpace(_activoId)
+                ? _activoId
+                : await JS.InvokeAsync<string?>("snakeGame.createSecondPlayerId");
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                Aviso("Ya alcanzaste el límite de 2 perfiles por dispositivo.", true);
+                return;
+            }
+
+            var res = await RankingService.RegistrarJugadorAsync(id, _nombreNuevo, _fotoNueva, 0, "Normal");
+            if (!res.Exito || res.Jugador is null)
+            {
+                Aviso(res.Error ?? "No se pudo crear el perfil.", true);
+                return;
+            }
+
+            await JS.InvokeAsync<object>("snakeGame.saveBrowserProfile", new { id = res.Jugador.Id, nombre = res.Jugador.Nombre, fotoDataUrl = res.Jugador.FotoDataUrl });
+            await JS.InvokeAsync<string>("snakeGame.setActivePlayerId", res.Jugador.Id);
+            _panel = null;
+            await RecargarAsync();
+            Aviso("¡Perfil creado! Ponle usuario y contraseña abajo si quieres usarlo en otro dispositivo.");
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+
+    private async Task GuardarPerfilAsync()
+    {
+        if (_jugador is null) return;
+        _ocupado = true;
+        try
+        {
+            var res = await RankingService.ActualizarPerfilAsync(_jugador.Id, _nombreEdit, _fotoEdit);
+            if (!res.Exito)
+            {
+                Aviso(res.Error ?? "No se pudo guardar.", true);
+                return;
+            }
+            await RecargarAsync();
+            Aviso("Perfil guardado.");
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+
+    private async Task GuardarCuentaAsync()
+    {
+        if (_jugador is null) return;
+        if ((_cuentaNueva ?? "") != (_cuentaRepetir ?? ""))
+        {
+            Aviso("Las contraseñas no coinciden.", true);
+            return;
+        }
+        _ocupado = true;
+        try
+        {
+            var res = await RankingService.GuardarCuentaAsync(_jugador.Id, _cuentaUsuario, _cuentaActual, _cuentaNueva);
+            if (!res.Exito)
+            {
+                Aviso(res.Error ?? "No se pudo guardar la cuenta.", true);
+                return;
+            }
+            var eraNueva = _usuarioActivo is null;
+            await RecargarAsync();
+            Aviso(eraNueva
+                ? $"¡Listo! Ya puedes abrir este perfil en otro dispositivo con el usuario {_usuarioActivo}."
+                : "Cuenta actualizada.");
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+
+    private async Task IniciarSesionAsync()
+    {
+        _ocupado = true;
+        try
+        {
+            var res = await RankingService.IniciarSesionAsync(_loginUsuario, _loginPassword);
+            _loginPassword = null;
+            if (!res.Exito || res.Jugador is null)
+            {
+                Aviso(res.Error ?? "No se pudo iniciar sesión.", true);
+                return;
+            }
+
+            var lista = await JS.InvokeAsync<List<PerfilNavegador>>("snakeGame.saveBrowserProfile", new { id = res.Jugador.Id, nombre = res.Jugador.Nombre, fotoDataUrl = res.Jugador.FotoDataUrl }) ?? [];
+            if (!lista.Any(p => p.Id == res.Jugador.Id))
+            {
+                Aviso("Ya hay 2 perfiles en este dispositivo. Quita uno para entrar con otro.", true);
+                return;
+            }
+            await JS.InvokeAsync<string>("snakeGame.setActivePlayerId", res.Jugador.Id);
+            _panel = null;
+            _loginUsuario = null;
+            await RecargarAsync();
+            Aviso($"¡Hola, {res.Jugador.Nombre}! Sesión iniciada en este dispositivo.");
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+
+    private static string Sugerencia(string nombre)
+    {
+        var limpio = new string((nombre ?? "").Normalize(System.Text.NormalizationForm.FormD)
+            .Where(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' or ' ')
+            .ToArray()).Trim().Replace(' ', '_').ToLowerInvariant();
+        return limpio.Length > 20 ? limpio[..20] : limpio;
+    }
+
+    private static string Inicial(string? nombre) =>
+        string.IsNullOrWhiteSpace(nombre) ? "?" : nombre.Trim()[0].ToString().ToUpperInvariant();
+}

@@ -9,7 +9,7 @@ public enum NivelDificultad
 }
 
 /// <summary>
-/// Configura la velocidad inicial, mínima y cuánto acelera la culebra al comer.
+/// Velocidad de la culebra. Es constante (como el Snake de Google): no acelera al comer.
 /// </summary>
 public sealed record Dificultad(
     NivelDificultad Nivel,
@@ -21,30 +21,30 @@ public sealed record Dificultad(
     public static Dificultad Facil { get; } = new(
         NivelDificultad.Facil,
         "Fácil",
-        VelocidadInicialMs: 195,
-        VelocidadMinimaMs: 120,
-        AceleracionPorComidaMs: 1);
+        VelocidadInicialMs: 180,
+        VelocidadMinimaMs: 180,
+        AceleracionPorComidaMs: 0);
 
     public static Dificultad Normal { get; } = new(
         NivelDificultad.Normal,
         "Normal",
-        VelocidadInicialMs: 120,
-        VelocidadMinimaMs: 60,
-        AceleracionPorComidaMs: 4);
+        VelocidadInicialMs: 135,
+        VelocidadMinimaMs: 135,
+        AceleracionPorComidaMs: 0);
 
     public static Dificultad Dificil { get; } = new(
         NivelDificultad.Dificil,
         "Difícil",
-        VelocidadInicialMs: 95,
-        VelocidadMinimaMs: 46,
-        AceleracionPorComidaMs: 5);
+        VelocidadInicialMs: 105,
+        VelocidadMinimaMs: 105,
+        AceleracionPorComidaMs: 0);
 
     public static Dificultad Extremo { get; } = new(
         NivelDificultad.Extremo,
         "Extremo",
-        VelocidadInicialMs: 78,
-        VelocidadMinimaMs: 36,
-        AceleracionPorComidaMs: 7);
+        VelocidadInicialMs: 80,
+        VelocidadMinimaMs: 80,
+        AceleracionPorComidaMs: 0);
 
     public static IReadOnlyList<Dificultad> Todas { get; } =
     [

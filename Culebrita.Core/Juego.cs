@@ -187,27 +187,7 @@ public sealed class Juego
                     ExpandirTablero(_anchoInicial + 18, _altoInicial + 18);
             }
 
-            if (Puntos == 45)
-            {
-                // Al llegar a 45 puntos (invierno) baja un poco la velocidad para dar un respiro
-                VelocidadActualMs = Math.Min(
-                    Dificultad.VelocidadInicialMs,
-                    VelocidadActualMs + 28);
-            }
-            else if (Puntos >= 70)
-            {
-                // En otoño (70+ puntos) la aceleración sube de forma progresiva con cada manzana
-                int aceleracionExtra = 2 + (Puntos - 70) / 4;
-                int aceleracionTotal = Dificultad.AceleracionPorComidaMs + aceleracionExtra;
-                int pisoOtono = Math.Max(30, Dificultad.VelocidadMinimaMs - 20);
-                VelocidadActualMs = Math.Max(pisoOtono, VelocidadActualMs - aceleracionTotal);
-            }
-            else
-            {
-                VelocidadActualMs = Math.Max(
-                    Dificultad.VelocidadMinimaMs,
-                    VelocidadActualMs - Dificultad.AceleracionPorComidaMs);
-            }
+            // Velocidad constante: no se acelera al comer.
 
             if (!Comida.GenerarNueva(Ancho, Alto, Culebra, _random))
                 Estado = EstadoJuego.Victoria;
