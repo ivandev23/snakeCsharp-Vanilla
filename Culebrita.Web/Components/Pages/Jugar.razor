@@ -244,6 +244,7 @@
              DificultadActual="@_dificultadActual.Nombre"
              JugadorActual="_jugadorActual"
              OnPerfilGuardado="AlGuardarPerfilAsync"
+             OnSesionCerrada="AlCerrarSesionAsync"
              OnCerrarClick="CerrarModalesAsync" />
 
 @code {
@@ -477,6 +478,20 @@
         _cerrandoModalPerfil = false;
         _mostrarModalRanking = !estabaEditando;
         InvocarJsEnSegundoPlano("snakeGame.setModalOpen", ModalAbierto);
+    }
+
+    private async Task AlCerrarSesionAsync(string nuevoPlayerId)
+    {
+        _playerId = nuevoPlayerId;
+        _jugadorActual = null;
+        _ultimoPuntajeSincronizado = 0;
+        _record = 0;
+        if (_jsInicializado)
+        {
+            await JS.InvokeVoidAsync("snakeGame.setStorage", RecordStorageKey, 0);
+            await JS.InvokeVoidAsync("snakeGame.setLocalRecord", 0, true);
+        }
+        StateHasChanged();
     }
 
     [JSInvokable]

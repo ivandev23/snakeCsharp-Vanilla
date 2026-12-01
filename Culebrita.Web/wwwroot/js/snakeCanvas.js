@@ -336,12 +336,12 @@
                     superoAhora = true;
                     bannerText = (phaseFreeze && bannerText) ? `${bannerText} • ¡Felicidades!` : "¡Felicidades!";
                     bannerClass = phaseFreeze ? bannerClass : "record-warning-text";
-                    phaseFreeze = true;
                 }
             }
 
             if (phaseFreeze) {
                 engine.prevSnake = engine.snake.map(p => ({ x: p.x, y: p.y }));
+                engine.dirQueue = [];
                 engine.phaseFreezeUntil = now + 1800;
             }
 
@@ -380,6 +380,7 @@
         }
 
         if (engine.state !== "Jugando") return;
+        if (performance.now() < engine.phaseFreezeUntil) return;
         const last = engine.dirQueue.length > 0 ? engine.dirQueue[engine.dirQueue.length - 1] : engine.dir;
         if ((nextDir.dx === last.dx && nextDir.dy === last.dy) || (nextDir.dx === -last.dx && nextDir.dy === -last.dy)) {
             return;
@@ -1006,6 +1007,7 @@
         setLocalRecord(record, force = false) {
             const val = Math.max(0, Number(record) || 0);
             if (force || val > engine.record) engine.record = val;
+            if (engine.state === "Inicio") engine.recordAtStart = engine.record;
         },
 
         setModalOpen(isOpen) {
@@ -1140,6 +1142,29 @@
                 ? crypto.randomUUID()
                 : `p_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
             return newId;
+        },
+
+        logoutActiveProfile() {
+            const newId = (typeof crypto !== "undefined" && crypto.randomUUID)
+                ? crypto.randomUUID()
+                : `p_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+            try {
+                localStorage.setItem(PLAYER_ID_KEY, newId);
+                localStorage.removeItem(PROFILE_STORAGE_KEY);
+            } catch {}
+            return newId;
+        },
+
+        removeBrowserProfile(id) {
+            const list = migrateLegacyProfileToArray().filter(p => p.id !== String(id));
+            writeBrowserProfilesRaw(list);
+            let newActiveId = null;
+            try {
+                if (localStorage.getItem(PLAYER_ID_KEY) === String(id)) {
+                    newActiveId = this.logoutActiveProfile();
+                }
+            } catch {}
+            return { profiles: list, newActiveId };
         },
 
         scrollIntoView(element) {

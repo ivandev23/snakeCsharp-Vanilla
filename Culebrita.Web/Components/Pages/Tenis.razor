@@ -320,6 +320,7 @@
              DificultadActual="@FormatearDificultad(_dificultad)"
              JugadorActual="_jugadorActual"
              OnPerfilGuardado="AlGuardarPerfilAsync"
+             OnSesionCerrada="AlCerrarSesionAsync"
              OnCerrarClick="CerrarModalPerfilAsync" />
 
 @code {
@@ -629,6 +630,22 @@
             await JS.InvokeVoidAsync("tennisGame.updateConfig", CrearConfig());
 
         await CerrarModalPerfilAsync();
+    }
+
+    private async Task AlCerrarSesionAsync(string nuevoPlayerId)
+    {
+        _playerId = nuevoPlayerId;
+        _jugadorActual = null;
+        _nombreJugador = null;
+        _nombreMostrar = "P1";
+        _miMejorTiempoMs = null;
+        _esNuevoRecordTiempo = false;
+        _tiempoRegistradoMsg = null;
+
+        if (_jsInicializado)
+            await JS.InvokeVoidAsync("tennisGame.updateConfig", CrearConfig());
+
+        StateHasChanged();
     }
 
     private static string FormatearCronometro(int elapsedMs)
