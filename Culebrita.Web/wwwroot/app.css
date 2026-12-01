@@ -536,6 +536,11 @@ body {
 
 .btn-secondary {
     flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.42rem;
+    text-decoration: none;
     appearance: none;
     border: 1px solid var(--border-color);
     background: var(--bg-card-subtle);
@@ -687,13 +692,169 @@ body {
     border-width: 1.5px;
 }
 
-/* Página principal (Hero animado + Clasificación abajo) */
-.landing-page {
+/* Página principal (Portada Pixel Art + Header transparente con blur + Hero + Ranking) */
+.landing-shell {
     min-height: 100dvh;
     width: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+.hero-backdrop-banner {
+    position: relative;
+    width: 100%;
+    min-height: clamp(360px, 56vh, 540px);
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    overflow: hidden;
+    background: #0b1120;
+}
+
+.hero-backdrop-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 42%;
+    z-index: 0;
+    pointer-events: none;
+    user-select: none;
+}
+
+.hero-backdrop-scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background:
+        linear-gradient(180deg, rgba(7, 11, 20, 0.56) 0%, rgba(7, 11, 20, 0.14) 36%, rgba(7, 11, 20, 0.08) 64%, var(--bg-page) 100%);
+}
+
+[data-theme="light"] .hero-backdrop-scrim {
+    background:
+        linear-gradient(180deg, rgba(15, 23, 42, 0.36) 0%, rgba(15, 23, 42, 0.08) 38%, rgba(238, 243, 249, 0.06) 66%, var(--bg-page) 100%);
+}
+
+.ui-icon {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+}
+
+.landing-topbar.glass-header {
+    position: relative;
+    z-index: 10;
+    width: calc(100% - 2rem);
     max-width: 1120px;
-    margin: 0 auto;
-    padding: 1.35rem 1.25rem 2.5rem;
+    margin: 0.9rem auto 0;
+    padding: 0.65rem 1rem;
+    border-radius: 18px;
+    background: rgba(7, 11, 20, 0.42);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+    backdrop-filter: blur(16px) saturate(145%);
+    -webkit-backdrop-filter: blur(16px) saturate(145%);
+}
+
+[data-theme="light"] .landing-topbar.glass-header {
+    background: rgba(255, 255, 255, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+}
+
+.landing-topbar-inner {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.landing-topbar.glass-header .brand-title,
+.landing-topbar.glass-header .theme-toggle,
+.landing-topbar.glass-header .btn-secondary,
+.landing-topbar.glass-header .icon-btn {
+    color: #f8fafc;
+}
+
+[data-theme="light"] .landing-topbar.glass-header .brand-title,
+[data-theme="light"] .landing-topbar.glass-header .theme-toggle,
+[data-theme="light"] .landing-topbar.glass-header .btn-secondary,
+[data-theme="light"] .landing-topbar.glass-header .icon-btn {
+    color: #0f172a;
+}
+
+.pixel-brand-title {
+    font-family: "Press Start 2P", "Silkscreen", monospace;
+    font-size: 0.92rem;
+    letter-spacing: 0.06em;
+    line-height: 1.2;
+}
+
+.pixel-nav-btn,
+.pixel-badge {
+    font-family: "Silkscreen", "JetBrains Mono", monospace;
+    letter-spacing: 0.03em;
+}
+
+.hero-banner-content {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    max-width: 1120px;
+    margin: 0.75rem auto 0;
+    padding: 0.5rem 1.25rem 2rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.55rem;
+    pointer-events: none;
+}
+
+.pixel-kicker {
+    display: inline-block;
+    font-family: "Silkscreen", monospace;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    padding: 0.28rem 0.75rem;
+    border-radius: 999px;
+    color: #ecfdf5;
+    background: rgba(7, 11, 20, 0.58);
+    border: 1px solid rgba(52, 211, 153, 0.5);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+
+.pixel-banner-title {
+    margin: 0;
+    font-family: "Press Start 2P", "Silkscreen", monospace;
+    font-size: clamp(1.25rem, 3.6vw, 2.35rem);
+    line-height: 1.25;
+    letter-spacing: 0.04em;
+    color: #ffffff;
+    text-shadow:
+        0 3px 0 #0f172a,
+        0 6px 18px rgba(7, 11, 20, 0.78),
+        0 0 24px rgba(16, 185, 129, 0.45);
+}
+
+.pixel-section-title {
+    font-family: "Silkscreen", "Outfit", sans-serif;
+    letter-spacing: -0.01em;
+}
+
+.landing-page {
+    position: relative;
+    z-index: 3;
+    width: 100%;
+    max-width: 1120px;
+    margin: -1.85rem auto 0;
+    padding: 0 1.25rem 2.5rem;
     display: flex;
     flex-direction: column;
     gap: 1.5rem;
@@ -847,6 +1008,20 @@ body {
 }
 
 @media (max-width: 860px) {
+    .hero-backdrop-banner {
+        min-height: clamp(270px, 42vh, 380px);
+    }
+
+    .landing-topbar.glass-header {
+        width: calc(100% - 1.2rem);
+        margin-top: 0.6rem;
+        padding: 0.55rem 0.75rem;
+    }
+
+    .hero-banner-content {
+        padding: 0.75rem 0.9rem 2.6rem;
+    }
+
     .hero-card {
         grid-template-columns: 1fr;
         padding: 1.25rem;
@@ -854,7 +1029,8 @@ body {
     }
 
     .landing-page {
-        padding: 1rem 0.85rem 2rem;
+        margin-top: -1.35rem;
+        padding: 0 0.85rem 2rem;
     }
 }
 
@@ -1570,6 +1746,123 @@ kbd {
     100% {
         opacity: 0;
         transform: scale(1.03);
+    }
+}
+
+/* Animaciones suaves de carga para toda la interfaz */
+@keyframes heroImgReveal {
+    from {
+        opacity: 0;
+        transform: scale(1.045);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes headerDropIn {
+    from {
+        opacity: 0;
+        transform: translateY(-14px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes pageSlideUp {
+    from {
+        opacity: 0;
+        transform: translateY(18px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes cardZoomIn {
+    from {
+        opacity: 0;
+        transform: translateY(14px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.hero-backdrop-img {
+    animation: heroImgReveal 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.landing-topbar.glass-header {
+    animation: headerDropIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both;
+}
+
+.pixel-kicker {
+    animation: pageSlideUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+}
+
+.pixel-banner-title {
+    animation: pageSlideUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
+}
+
+.hero-card {
+    animation: cardZoomIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both;
+}
+
+.hero-copy > * {
+    animation: pageSlideUp 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-copy > *:nth-child(1) { animation-delay: 0.28s; }
+.hero-copy > *:nth-child(2) { animation-delay: 0.34s; }
+.hero-copy > *:nth-child(3) { animation-delay: 0.40s; }
+.hero-copy > *:nth-child(4) { animation-delay: 0.46s; }
+
+.hero-stage {
+    animation: cardZoomIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.34s both;
+}
+
+.landing-ranking-wrap {
+    animation: pageSlideUp 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.38s both;
+}
+
+.ranking-row-item {
+    animation: pageSlideUp 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ranking-row-item:nth-child(1) { animation-delay: 0.06s; }
+.ranking-row-item:nth-child(2) { animation-delay: 0.10s; }
+.ranking-row-item:nth-child(3) { animation-delay: 0.14s; }
+.ranking-row-item:nth-child(4) { animation-delay: 0.18s; }
+.ranking-row-item:nth-child(5) { animation-delay: 0.22s; }
+.ranking-row-item:nth-child(n+6) { animation-delay: 0.26s; }
+
+.board-column {
+    animation: cardZoomIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
+}
+
+.side-panel {
+    animation: pageSlideUp 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hero-backdrop-img,
+    .landing-topbar.glass-header,
+    .pixel-kicker,
+    .pixel-banner-title,
+    .hero-card,
+    .hero-copy > *,
+    .hero-stage,
+    .landing-ranking-wrap,
+    .ranking-row-item,
+    .board-column,
+    .side-panel {
+        animation: none !important;
     }
 }
 

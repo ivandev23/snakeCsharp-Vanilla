@@ -8,100 +8,140 @@
 
 <PageTitle>Culebrita — Inicio</PageTitle>
 
-<main class="landing-page">
-    <header class="landing-topbar">
-        <div class="brand">
-            <div class="brand-icon" aria-hidden="true">🐍</div>
-            <span class="brand-title">Culebrita</span>
-        </div>
+<div class="landing-shell">
+    <section class="hero-backdrop-banner" aria-label="Portada Arcade">
+        <img class="hero-backdrop-img" src="@Assets["fondohero.jpeg"]" alt="Culebrita y Tenis Pixel Art" />
+        <div class="hero-backdrop-scrim" aria-hidden="true"></div>
 
-        <div class="landing-topbar-actions">
-            <a href="/tenis" class="btn-secondary compact-btn">
-                🎾 Tenis Pixel Art
-            </a>
+        <header class="landing-topbar glass-header">
+            <div class="landing-topbar-inner">
+                <div class="brand">
+                    <div class="brand-icon" aria-hidden="true">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <use href="@($"{Assets["icons.svg"]}#snake")" />
+                        </svg>
+                    </div>
+                    <span class="brand-title pixel-brand-title">CULEBRITA</span>
+                </div>
 
-            @if (_jugadorActual is not null)
-            {
-                <button type="button"
-                        class="player-chip clickable"
-                        @onclick="AbrirModalPerfil"
-                        title="Toca para editar tu perfil">
-                    @if (!string.IsNullOrWhiteSpace(_jugadorActual.FotoDataUrl))
+                <div class="landing-topbar-actions">
+                    <a href="/jugar" class="btn-secondary compact-btn pixel-nav-btn">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <use href="@($"{Assets["icons.svg"]}#snake")" />
+                        </svg>
+                        <span>Culebrita</span>
+                    </a>
+                    <a href="/tenis" class="btn-secondary compact-btn pixel-nav-btn">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <use href="@($"{Assets["icons.svg"]}#tennis")" />
+                        </svg>
+                        <span>Tenis 2D</span>
+                    </a>
+
+                    @if (_jugadorActual is not null)
                     {
-                        <img class="avatar-circle xs" src="@_jugadorActual.FotoDataUrl" alt="@_jugadorActual.Nombre" />
+                        <button type="button"
+                                class="player-chip clickable"
+                                @onclick="AbrirModalPerfil"
+                                title="Toca para editar o cambiar de perfil">
+                            @if (!string.IsNullOrWhiteSpace(_jugadorActual.FotoDataUrl))
+                            {
+                                <img class="avatar-circle xs" src="@_jugadorActual.FotoDataUrl" alt="@_jugadorActual.Nombre" />
+                            }
+                            else
+                            {
+                                <span class="avatar-circle xs">@ObtenerInicial(_jugadorActual.Nombre)</span>
+                            }
+                            <span class="player-chip-name">@_jugadorActual.Nombre</span>
+                            <span class="player-chip-score">@_jugadorActual.MejorPuntaje pts</span>
+                        </button>
                     }
                     else
                     {
-                        <span class="avatar-circle xs">@ObtenerInicial(_jugadorActual.Nombre)</span>
+                        <button type="button" class="btn-secondary compact-btn pixel-nav-btn" @onclick="AbrirModalPerfil">
+                            Entrar al ranking
+                        </button>
                     }
-                    <span class="player-chip-name">@_jugadorActual.Nombre</span>
-                    <span class="player-chip-score">@_jugadorActual.MejorPuntaje pts</span>
-                </button>
-            }
-            else
-            {
-                <button type="button" class="btn-secondary compact-btn" @onclick="AbrirModalPerfil">
-                    Entrar al ranking
-                </button>
-            }
 
-            <button type="button"
-                    class="theme-toggle"
-                    @onclick="AlternarTema"
-                    title="Cambiar entre modo oscuro y claro">
-                <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                    <use href="@($"{Assets["icons.svg"]}#{(_esModoOscuro ? "sun" : "moon")}")" />
-                </svg>
-                <span>@(_esModoOscuro ? "Claro" : "Oscuro")</span>
-            </button>
-        </div>
-    </header>
-
-    <section class="hero-card">
-        <div class="hero-copy">
-            <span class="overlay-badge">Arcade Web • Ranking Global</span>
-            <h1 class="hero-title">Deslízate, sobrevive y lidera la tabla.</h1>
-            <p class="hero-subtitle">
-                Movimiento fluido a 60 FPS, música ambiental adaptativa, modo tormenta al llegar a 20 puntos y clasificación en vivo.
-            </p>
-
-            <div class="hero-actions">
-                <a href="/jugar" class="btn-primary hero-play-link">
-                    <svg class="play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                        <use href="@($"{Assets["icons.svg"]}#play")" />
-                    </svg>
-                    <span>Jugar ahora</span>
-                </a>
-
-                <a href="/tenis" class="btn-secondary hero-secondary-btn">
-                    🎾 Jugar Tenis 2D
-                </a>
-
-                @if (_jugadorActual is null)
-                {
-                    <button type="button" class="btn-secondary hero-secondary-btn" @onclick="AbrirModalPerfil">
-                        Crear mi perfil
+                    <button type="button"
+                            class="icon-btn"
+                            @onclick="AlternarSonido"
+                            title="@(_silenciado ? "Activar música tranquila" : "Silenciar música")"
+                            aria-label="@(_silenciado ? "Activar sonido" : "Silenciar sonido")">
+                        <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <use href="@($"{Assets["icons.svg"]}#{(_silenciado ? "volume-off" : "volume-on")}")" />
+                        </svg>
                     </button>
-                }
-            </div>
-        </div>
 
-        <div class="hero-stage" @ref="_heroWrapperRef">
-            <img class="board-bg-image" src="@Assets["bosque-verde.svg"]" alt="" aria-hidden="true" />
-            <canvas class="board-canvas" @ref="_heroCanvasRef"></canvas>
-            <div class="hero-stage-tag">DEMO EN VIVO</div>
+                    <button type="button"
+                            class="theme-toggle"
+                            @onclick="AlternarTema"
+                            title="Cambiar entre modo oscuro y claro">
+                        <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <use href="@($"{Assets["icons.svg"]}#{(_esModoOscuro ? "sun" : "moon")}")" />
+                        </svg>
+                        <span>@(_esModoOscuro ? "Claro" : "Oscuro")</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <div class="hero-banner-content">
+            <span class="pixel-kicker">ARCADE PIXEL ART • EDITION</span>
+            <h1 class="pixel-banner-title">CULEBRITA &amp; TENIS</h1>
         </div>
     </section>
 
-    <div class="landing-ranking-wrap">
-        <TablaClasificacion Ranking="_ranking"
-                            PlayerId="@_playerId"
-                            JugadorActual="_jugadorActual"
-                            ShowCloseButton="false"
-                            IsModalGlass="false"
-                            OnUnirseClick="AbrirModalPerfil" />
-    </div>
-</main>
+    <main class="landing-page">
+        <section class="hero-card">
+            <div class="hero-copy">
+                <span class="overlay-badge pixel-badge">Arcade Web • Ranking Global</span>
+                <h2 class="hero-title pixel-section-title">Deslízate, sobrevive y lidera la tabla.</h2>
+                <p class="hero-subtitle">
+                    Movimiento fluido a 60 FPS, música ambiental adaptativa, modo tormenta al llegar a 20 puntos y clasificación en vivo.
+                </p>
+
+                <div class="hero-actions">
+                    <a href="/jugar" class="btn-primary hero-play-link pixel-nav-btn">
+                        <svg class="play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <use href="@($"{Assets["icons.svg"]}#play")" />
+                        </svg>
+                        <span>Jugar ahora</span>
+                    </a>
+
+                    <a href="/tenis" class="btn-secondary hero-secondary-btn pixel-nav-btn">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <use href="@($"{Assets["icons.svg"]}#tennis")" />
+                        </svg>
+                        <span>Jugar Tenis 2D</span>
+                    </a>
+
+                    @if (_jugadorActual is null)
+                    {
+                        <button type="button" class="btn-secondary hero-secondary-btn pixel-nav-btn" @onclick="AbrirModalPerfil">
+                            Crear mi perfil
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="hero-stage" @ref="_heroWrapperRef">
+                <img class="board-bg-image" src="@Assets["bosque-verde.svg"]" alt="" aria-hidden="true" />
+                <canvas class="board-canvas" @ref="_heroCanvasRef"></canvas>
+                <div class="hero-stage-tag">DEMO EN VIVO</div>
+            </div>
+        </section>
+
+        <div class="landing-ranking-wrap">
+            <TablaClasificacion Ranking="_ranking"
+                                PlayerId="@_playerId"
+                                JugadorActual="_jugadorActual"
+                                ShowCloseButton="false"
+                                IsModalGlass="false"
+                                OnUnirseClick="AbrirModalPerfil" />
+        </div>
+    </main>
+</div>
 
 <ModalPerfil Visible="_mostrarModalPerfil"
              Closing="_cerrandoModalPerfil"
@@ -116,6 +156,7 @@
 @code {
     private const string RecordStorageKey = "culebrita_record";
     private const string ThemeStorageKey = "culebrita_theme";
+    private const string MutedStorageKey = "culebrita_muted";
     private const string ProfileStorageKey = "culebrita_player_profile";
 
     private ElementReference _heroCanvasRef;
@@ -124,6 +165,7 @@
     private bool _jsInicializado;
     private bool _disposed;
     private bool _esModoOscuro = true;
+    private bool _silenciado;
     private int _record;
 
     private string? _playerId;
@@ -159,6 +201,11 @@
         var recordTexto = await JS.InvokeAsync<string>("snakeGame.getStorage", RecordStorageKey, "0");
         if (int.TryParse(recordTexto, out int recordGuardado) && recordGuardado >= 0)
             _record = recordGuardado;
+
+        var silenciadoTexto = await JS.InvokeAsync<string>("snakeGame.getStorage", MutedStorageKey, "false");
+        _silenciado = silenciadoTexto == "true";
+        await JS.InvokeVoidAsync("snakeAudio.init", _silenciado);
+        await JS.InvokeVoidAsync("snakeAudio.setMusicMode", "home");
 
         await JS.InvokeVoidAsync("snakeHero.init", _heroCanvasRef, _heroWrapperRef);
 
@@ -264,6 +311,13 @@
         await JS.InvokeVoidAsync("snakeGame.setTheme", _esModoOscuro ? "dark" : "light");
     }
 
+    private async Task AlternarSonido()
+    {
+        _silenciado = !_silenciado;
+        await JS.InvokeVoidAsync("snakeGame.setStorage", MutedStorageKey, _silenciado ? "true" : "false");
+        await JS.InvokeVoidAsync("snakeAudio.setMuted", _silenciado);
+    }
+
     private static string ObtenerInicial(string? nombre)
     {
         if (string.IsNullOrWhiteSpace(nombre))
@@ -282,6 +336,7 @@
             try
             {
                 await JS.InvokeVoidAsync("snakeHero.dispose");
+                await JS.InvokeVoidAsync("snakeAudio.dispose");
             }
             catch (JSDisconnectedException)
             {

@@ -38,15 +38,18 @@
 .pixel-scoreboard-outside {
     position: relative;
     z-index: 10;
-    background: var(--bg-surface, rgba(15, 23, 42, 0.65));
-    border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.2));
-    padding: 0.6rem 0.9rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow-card);
+    padding: 0.65rem 0.95rem;
     display: flex;
     flex-direction: column;
     gap: 0.3rem;
-    backdrop-filter: blur(6px);
-    border-radius: 12px;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-radius: 14px;
     margin-bottom: 0.5rem;
+    color: var(--text-primary);
 }
 
 .scoreboard-timer-bar {
@@ -55,24 +58,24 @@
     justify-content: space-between;
     gap: 0.75rem;
     flex-wrap: wrap;
-    padding-bottom: 0.4rem;
+    padding-bottom: 0.45rem;
     margin-bottom: 0.15rem;
-    border-bottom: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.16));
+    border-bottom: 1px solid var(--border-color);
 }
 
 .timer-pill {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.2rem 0.65rem;
+    padding: 0.22rem 0.68rem;
     border-radius: 999px;
-    background: rgba(15, 23, 42, 0.55);
-    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: var(--bg-card-subtle);
+    border: 1px solid var(--border-color);
 }
 
 .timer-pill.running {
-    border-color: rgba(52, 211, 153, 0.55);
-    background: rgba(16, 185, 129, 0.14);
+    border-color: var(--accent);
+    background: rgba(16, 185, 129, 0.15);
 }
 
 .timer-label {
@@ -84,7 +87,7 @@
 
 .timer-clock {
     font-size: 0.98rem;
-    color: var(--accent-strong, #34d399);
+    color: var(--accent);
 }
 
 .best-time-badge {
@@ -142,18 +145,22 @@
 }
 
 .mono-val.highlight {
-    color: var(--accent-strong, #34d399);
+    color: var(--accent);
     font-size: 1.05rem;
 }
 
 .user-row {
-    background: rgba(37, 99, 235, 0.18);
+    background: rgba(37, 99, 235, 0.14);
     border-left: 3px solid #2563eb;
+    border-radius: 6px;
+    padding: 0.22rem 0.45rem;
 }
 
 .enemy-row {
-    background: rgba(220, 38, 38, 0.18);
+    background: rgba(220, 38, 38, 0.13);
     border-left: 3px solid #dc2626;
+    border-radius: 6px;
+    padding: 0.22rem 0.45rem;
 }
 
 .score-avatar {
@@ -161,7 +168,7 @@
     height: 24px;
     border-radius: 50%;
     object-fit: cover;
-    border: 1px solid rgba(255, 255, 255, 0.4);
+    border: 1px solid var(--border-color);
     flex-shrink: 0;
 }
 
@@ -171,8 +178,8 @@
     aspect-ratio: 320 / 220;
     border-radius: 16px;
     overflow: hidden;
-    border: 2px solid var(--border-subtle, rgba(148, 163, 184, 0.25));
-    box-shadow: 0 22px 55px rgba(0, 0, 0, 0.45);
+    border: 2px solid var(--border-color);
+    box-shadow: var(--shadow-board);
     background: #0f172a;
     display: flex;
     align-items: center;
@@ -207,20 +214,25 @@
 .serve-hint-bar {
     font-size: 0.86rem;
     color: var(--text-secondary);
-    padding: 0.45rem 0.75rem;
-    border-radius: 10px;
-    background: var(--bg-surface, rgba(15, 23, 42, 0.5));
-    border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.14));
+    padding: 0.5rem 0.85rem;
+    border-radius: 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow-card);
 }
 
 .tennis-side-panel {
-    background: var(--bg-surface, rgba(15, 23, 42, 0.78));
-    border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.2));
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow-card);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     border-radius: 16px;
     padding: 1rem;
     display: flex;
     flex-direction: column;
     gap: 1rem;
+    color: var(--text-primary);
 }
 
 .panel-section {
@@ -253,8 +265,8 @@
 .pill-btn {
     padding: 0.5rem 0.6rem;
     border-radius: 10px;
-    border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.22));
-    background: transparent;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card-subtle);
     color: var(--text-primary);
     font-size: 0.84rem;
     font-weight: 600;
@@ -264,8 +276,21 @@
 
 .pill-btn.active {
     background: rgba(16, 185, 129, 0.18);
-    border-color: var(--accent-strong, #34d399);
-    color: var(--accent-strong, #34d399);
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.inline-icon-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.pill-btn.icon-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
 }
 
 .full-width {
@@ -274,8 +299,8 @@
 }
 
 .controls-card {
-    padding-top: 0.4rem;
-    border-top: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.15));
+    padding-top: 0.55rem;
+    border-top: 1px solid var(--border-color);
     display: flex;
     flex-direction: column;
     gap: 0.4rem;
@@ -315,8 +340,8 @@
     width: 44px;
     height: 44px;
     border-radius: 10px;
-    border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.25));
-    background: var(--bg-surface, rgba(15, 23, 42, 0.78));
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
     color: var(--text-primary);
     font-size: 1rem;
     font-weight: 700;
@@ -358,4 +383,61 @@
 
 .tennis-page {
     -webkit-touch-callout: none;
+}
+
+@keyframes tennisHeaderIn {
+    from {
+        opacity: 0;
+        transform: translateY(-12px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes tennisRiseIn {
+    from {
+        opacity: 0;
+        transform: translateY(16px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.tennis-topbar {
+    animation: tennisHeaderIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both;
+}
+
+.pixel-scoreboard-outside {
+    animation: tennisRiseIn 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+}
+
+.tennis-canvas-frame {
+    animation: tennisRiseIn 0.54s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
+}
+
+.serve-hint-bar {
+    animation: tennisRiseIn 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
+}
+
+.tennis-side-panel {
+    animation: tennisRiseIn 0.54s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
+}
+
+.tennis-ranking-wrap {
+    animation: tennisRiseIn 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0.28s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tennis-topbar,
+    .pixel-scoreboard-outside,
+    .tennis-canvas-frame,
+    .serve-hint-bar,
+    .tennis-side-panel,
+    .tennis-ranking-wrap {
+        animation: none !important;
+    }
 }

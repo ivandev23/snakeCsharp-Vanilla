@@ -17,12 +17,21 @@
                     <use href="@($"{Assets["icons.svg"]}#arrow-left")" />
                 </svg>
             </a>
-            <div class="brand-icon" aria-hidden="true">🎾</div>
+            <div class="brand-icon" aria-hidden="true">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <use href="@($"{Assets["icons.svg"]}#tennis")" />
+                </svg>
+            </div>
             <span class="brand-title">Tenis Pixel Art</span>
         </div>
 
         <div class="tennis-topbar-actions">
-            <a href="/jugar" class="btn-secondary compact-btn">🐍 Ir a Culebrita</a>
+            <a href="/jugar" class="btn-secondary compact-btn">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <use href="@($"{Assets["icons.svg"]}#snake")" />
+                </svg>
+                <span>Ir a Culebrita</span>
+            </a>
 
             @if (_jugadorActual is not null)
             {
@@ -75,16 +84,31 @@
             <div class="pixel-scoreboard-outside" aria-live="polite">
                 <div class="scoreboard-timer-bar">
                     <div class="timer-pill @(_hud.Phase == "rally" || _hud.Phase == "serve_wait" || _hud.Phase == "serve_toss" || _hud.Phase == "point_pause" ? "running" : "")">
-                        <span class="timer-label">⏱ TIEMPO</span>
+                        <span class="timer-label inline-icon-label">
+                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                                <use href="@($"{Assets["icons.svg"]}#clock")" />
+                            </svg>
+                            <span>TIEMPO</span>
+                        </span>
                         <span class="mono-val timer-clock">@(_hud.Phase == "gameover" ? TablaRankingTenis.FormatearTiempo(_hud.ElapsedMs) : FormatearCronometro(_hud.ElapsedMs))</span>
                     </div>
                     @if (_miMejorTiempoMs is int mejorMs)
                     {
-                        <span class="best-time-badge">🏅 Tu récord: <strong class="mono-val">@TablaRankingTenis.FormatearTiempo(mejorMs)</strong></span>
+                        <span class="best-time-badge inline-icon-label">
+                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                                <use href="@($"{Assets["icons.svg"]}#trophy")" />
+                            </svg>
+                            <span>Tu récord: <strong class="mono-val">@TablaRankingTenis.FormatearTiempo(mejorMs)</strong></span>
+                        </span>
                     }
                     else
                     {
-                        <span class="best-time-badge">🏆 Ranking por menor tiempo (1P vs CPU)</span>
+                        <span class="best-time-badge inline-icon-label">
+                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                                <use href="@($"{Assets["icons.svg"]}#trophy")" />
+                            </svg>
+                            <span>Ranking por menor tiempo (1P vs CPU)</span>
+                        </span>
                     }
                 </div>
                 <div class="score-row header-row">
@@ -142,8 +166,12 @@
                             <h2 class="overlay-title">
                                 @(_hud.Winner == 1 ? $"¡Victoria para {_nombreMostrar}!" : (_modo == "pvp" ? "¡Victoria para P2!" : "¡Ganó la CPU!"))
                             </h2>
-                            <p class="overlay-subtitle">
-                                Resultado final: @_hud.P1Games - @_hud.P2Games en juegos • ⏱ Tiempo: <strong>@TablaRankingTenis.FormatearTiempo(_hud.ElapsedMs)</strong>
+                            <p class="overlay-subtitle inline-icon-label">
+                                <span>Resultado final: @_hud.P1Games - @_hud.P2Games en juegos •</span>
+                                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                                    <use href="@($"{Assets["icons.svg"]}#clock")" />
+                                </svg>
+                                <span>Tiempo: <strong>@TablaRankingTenis.FormatearTiempo(_hud.ElapsedMs)</strong></span>
                             </p>
                             @if (_hud.Winner == 1 && _modo == "cpu")
                             {
@@ -173,11 +201,21 @@
             <div class="serve-hint-bar">
                 @if (_hud.Phase == "serve_wait" && (_hud.Server == 1 || _modo == "pvp"))
                 {
-                    <span>🎾 <strong>Saque P@_hud.Server:</strong> @(_hud.Server == 1 && _modo == "cpu" ? "Apunta con el cursor y haz Clic o pulsa Espacio para lanzar." : $"Pulsa {(_hud.Server == 1 ? "Espacio / Z" : "Enter")} para lanzar la pelota.")</span>
+                    <span class="inline-icon-label">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <use href="@($"{Assets["icons.svg"]}#tennis")" />
+                        </svg>
+                        <span><strong>Saque P@_hud.Server:</strong> @(_hud.Server == 1 && _modo == "cpu" ? "Apunta con el cursor y haz Clic o pulsa Espacio para lanzar." : $"Pulsa {(_hud.Server == 1 ? "Espacio / Z" : "Enter")} para lanzar la pelota.")</span>
+                    </span>
                 }
                 else if (_hud.Phase == "serve_toss" && (_hud.Server == 1 || _modo == "pvp"))
                 {
-                    <span>⚡ ¡Ahora! @(_hud.Server == 1 && _modo == "cpu" ? "Haz Clic o pulsa Espacio / Shift para sacar hacia la mira." : $"Pulsa {(_hud.Server == 1 ? "Espacio / Z / Shift" : "Enter")} para golpear el saque.")</span>
+                    <span class="inline-icon-label">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <use href="@($"{Assets["icons.svg"]}#bolt")" />
+                        </svg>
+                        <span>¡Ahora! @(_hud.Server == 1 && _modo == "cpu" ? "Haz Clic o pulsa Espacio / Shift para sacar hacia la mira." : $"Pulsa {(_hud.Server == 1 ? "Espacio / Z / Shift" : "Enter")} para golpear el saque.")</span>
+                    </span>
                 }
                 else if (_hud.Phase == "rally")
                 {
@@ -221,7 +259,10 @@
                         GOLPEAR
                     </button>
                     <button type="button" class="btn-secondary touch-hit" @onclick="() => GolpeToque(true)">
-                        SMASH ⚡
+                        <span>SMASH</span>
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <use href="@($"{Assets["icons.svg"]}#bolt")" />
+                        </svg>
                     </button>
                 </div>
             </div>
@@ -264,9 +305,24 @@
             <div class="panel-section">
                 <span class="section-label">Horario y ambiente</span>
                 <div class="pill-grid three">
-                    <button type="button" class="pill-btn @(_ambiente == "day" ? "active" : "")" @onclick='() => CambiarAmbiente("day")'>☀️ Día</button>
-                    <button type="button" class="pill-btn @(_ambiente == "sunset" ? "active" : "")" @onclick='() => CambiarAmbiente("sunset")'>🍂 Tarde Otoño</button>
-                    <button type="button" class="pill-btn @(_ambiente == "lluvia" ? "active" : "")" @onclick='() => CambiarAmbiente("lluvia")'>🌧️ Lluvia</button>
+                    <button type="button" class="pill-btn icon-pill @(_ambiente == "day" ? "active" : "")" @onclick='() => CambiarAmbiente("day")'>
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <use href="@($"{Assets["icons.svg"]}#sun")" />
+                        </svg>
+                        <span>Día</span>
+                    </button>
+                    <button type="button" class="pill-btn icon-pill @(_ambiente == "sunset" ? "active" : "")" @onclick='() => CambiarAmbiente("sunset")'>
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <use href="@($"{Assets["icons.svg"]}#leaf")" />
+                        </svg>
+                        <span>Tarde Otoño</span>
+                    </button>
+                    <button type="button" class="pill-btn icon-pill @(_ambiente == "lluvia" ? "active" : "")" @onclick='() => CambiarAmbiente("lluvia")'>
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <use href="@($"{Assets["icons.svg"]}#rain")" />
+                        </svg>
+                        <span>Lluvia</span>
+                    </button>
                 </div>
             </div>
 
