@@ -1039,6 +1039,28 @@ body {
     box-shadow: var(--shadow-board);
 }
 
+.tennis-hero-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    background: #1d5230;
+}
+
+.tennis-badge {
+    border-color: rgba(56, 189, 248, 0.55);
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.14);
+}
+
+[data-theme="light"] .tennis-badge {
+    border-color: rgba(2, 132, 199, 0.45);
+    color: #0369a1;
+    background: rgba(2, 132, 199, 0.12);
+}
+
 .hero-stage-tag {
     position: absolute;
     top: 0.7rem;
@@ -1971,6 +1993,10 @@ kbd {
 
 .hero-card {
     animation: cardZoomIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both;
+}
+
+.tennis-hero-card {
+    animation-delay: 0.34s;
 }
 
 .hero-copy > * {

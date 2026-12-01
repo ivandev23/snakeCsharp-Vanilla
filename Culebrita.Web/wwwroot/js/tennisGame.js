@@ -238,6 +238,8 @@
     let visibilityBound = false;
     let matchCounter = 0;
     let lastTimerSyncSec = -1;
+    let demoMode = false;
+    let p1DemoServeDelay = 0.55;
 
     const keys = new Set();
     const touchState = { dx: 0, dy: 0, swing: false, smash: false };
@@ -310,6 +312,7 @@
     }
 
     function ensureAudio() {
+        if (demoMode) return null;
         const Ctor = window.AudioContext || window.webkitAudioContext;
         if (!Ctor) return null;
 
@@ -698,7 +701,7 @@
     }
 
     function pushHud() {
-        if (!dotNetRef || !state) return;
+        if (demoMode || !dotNetRef || !state) return;
         const p1Pts = formatPoint(state.p1.points, state.p2.points);
         const p2Pts = formatPoint(state.p2.points, state.p1.points);
         const isDeuce = state.p1.points >= 3 && state.p2.points >= 3 && state.p1.points === state.p2.points;
@@ -792,6 +795,7 @@
         };
         state.phase = "serve_wait";
         state.cpuServeDelay = 0.65;
+        p1DemoServeDelay = 0.55;
         state.rallyHits = 0;
         pushHud();
     }
@@ -843,6 +847,18 @@
 
     function awardPoint(winnerNum, reasonText) {
         if (state.phase === "point_pause" || state.phase === "gameover") return;
+
+        if (demoMode) {
+            state.serveSide = -state.serveSide;
+            if (Math.random() < 0.35) {
+                state.server = state.server === 1 ? 2 : 1;
+            }
+            state.crowdJump = 0.7;
+            state.phase = "point_pause";
+            state.pauseTimer = 0.75;
+            showCallout(reasonText || "¡PUNTO!", winnerNum === 1 ? "#6ee7b7" : "#fca5a5", 0.75);
+            return;
+        }
 
         const winner = winnerNum === 1 ? state.p1 : state.p2;
         const loser = winnerNum === 1 ? state.p2 : state.p1;
@@ -1028,10 +1044,50 @@
         }
     }
 
+    function updateDemoP1(dt) {
+        const p1 = state.p1;
+        const b = state.ball;
+
+        if (state.phase === "serve_wait" && state.server === 1) {
+            p1DemoServeDelay -= dt;
+            if (p1DemoServeDelay <= 0) startServeToss();
+            return;
+        }
+        if (state.phase === "serve_toss" && state.server === 1) {
+            if (b.vz < 20 && b.z >= 20) {
+                executeServe(1, Math.random() < 0.35);
+            }
+            return;
+        }
+
+        let targetX = 0;
+        let targetY = 0.88;
+        if (state.phase === "rally" && b.vy > 0) {
+            const timeToP1 = Math.max(0, (p1.y - b.y) / b.vy);
+            targetX = Math.max(-0.92, Math.min(0.92, b.x + b.vx * Math.min(timeToP1, 0.45)));
+            targetY = Math.max(0.32, Math.min(1.02, b.y + 0.08));
+        } else if (state.phase === "rally") {
+            targetX = b.x * 0.25;
+            targetY = 0.88;
+        }
+
+        const dx = Math.abs(targetX - p1.x) > 0.04 ? Math.sign(targetX - p1.x) * 0.86 : 0;
+        const dy = Math.abs(targetY - p1.y) > 0.08 ? Math.sign(targetY - p1.y) * 0.72 : 0;
+        updatePlayer(p1, dx, dy, dt, 0.18, 1.12);
+
+        if (state.phase === "rally" && b.lastHitter !== 1 && b.y > 0.15) {
+            if (Math.abs(b.x - p1.x) < 0.22 && Math.abs(b.y - p1.y) < 0.24 && b.z < 28) {
+                const aim = (state.p2.x > 0 ? -1 : 1) * (0.45 + Math.random() * 0.35);
+                const useSmash = Math.random() < 0.25;
+                trySwing(1, useSmash, aim, 0);
+            }
+        }
+    }
+
     function update(dt) {
         if (!state) return;
 
-        if (state.phase !== "idle" && state.phase !== "gameover") {
+        if (!demoMode && state.phase !== "idle" && state.phase !== "gameover") {
             state.elapsedSeconds += dt;
             const wholeSec = Math.floor(state.elapsedSeconds);
             if (wholeSec !== lastTimerSyncSec) {
@@ -1079,46 +1135,53 @@
             if (pt.life <= 0) state.particles.splice(i, 1);
         }
 
-        // Controles Jugador 1 (WASD o Flechas en modo CPU; WASD en modo 2P)
-        let p1Dx = touchState.dx;
-        let p1Dy = touchState.dy;
-        if (keys.has("KeyA") || (config.mode === "cpu" && keys.has("ArrowLeft"))) p1Dx -= 1;
-        if (keys.has("KeyD") || (config.mode === "cpu" && keys.has("ArrowRight"))) p1Dx += 1;
-        if (keys.has("KeyW") || (config.mode === "cpu" && keys.has("ArrowUp"))) p1Dy -= 1;
-        if (keys.has("KeyS") || (config.mode === "cpu" && keys.has("ArrowDown"))) p1Dy += 1;
-        p1Dx = Math.max(-1, Math.min(1, p1Dx));
-        p1Dy = Math.max(-1, Math.min(1, p1Dy));
-
-        if (state.phase === "serve_wait" && state.server === 1) {
-            state.p1.x = Math.max(-0.92, Math.min(0.92, state.p1.x + p1Dx * dt * 1.1));
-            state.ball.x = state.p1.x;
-        } else if (state.phase !== "idle" && state.phase !== "gameover") {
-            updatePlayer(state.p1, p1Dx, p1Dy, dt, 0.18, 1.12);
-        }
-
-        if (config.mode === "pvp") {
-            let p2Dx = 0, p2Dy = 0;
-            if (keys.has("ArrowLeft")) p2Dx -= 1;
-            if (keys.has("ArrowRight")) p2Dx += 1;
-            if (keys.has("ArrowUp")) p2Dy -= 1;
-            if (keys.has("ArrowDown")) p2Dy += 1;
-            if (state.phase === "serve_wait" && state.server === 2) {
-                state.p2.x = Math.max(-0.92, Math.min(0.92, state.p2.x + p2Dx * dt * 1.1));
-                state.ball.x = state.p2.x;
-            } else if (state.phase !== "idle" && state.phase !== "gameover") {
-                updatePlayer(state.p2, p2Dx, p2Dy, dt, -1.12, -0.18);
+        if (demoMode) {
+            if (state.phase !== "idle" && state.phase !== "gameover") {
+                updateDemoP1(dt);
+                updateCpu(dt);
             }
-        } else if (state.phase !== "idle" && state.phase !== "gameover") {
-            updateCpu(dt);
-        }
+        } else {
+            // Controles Jugador 1 (WASD o Flechas en modo CPU; WASD en modo 2P)
+            let p1Dx = touchState.dx;
+            let p1Dy = touchState.dy;
+            if (keys.has("KeyA") || (config.mode === "cpu" && keys.has("ArrowLeft"))) p1Dx -= 1;
+            if (keys.has("KeyD") || (config.mode === "cpu" && keys.has("ArrowRight"))) p1Dx += 1;
+            if (keys.has("KeyW") || (config.mode === "cpu" && keys.has("ArrowUp"))) p1Dy -= 1;
+            if (keys.has("KeyS") || (config.mode === "cpu" && keys.has("ArrowDown"))) p1Dy += 1;
+            p1Dx = Math.max(-1, Math.min(1, p1Dx));
+            p1Dy = Math.max(-1, Math.min(1, p1Dy));
 
-        if (touchState.swing) {
-            touchState.swing = false;
-            trySwing(1, false, p1Dx, p1Dy);
-        }
-        if (touchState.smash) {
-            touchState.smash = false;
-            trySwing(1, true, p1Dx, p1Dy);
+            if (state.phase === "serve_wait" && state.server === 1) {
+                state.p1.x = Math.max(-0.92, Math.min(0.92, state.p1.x + p1Dx * dt * 1.1));
+                state.ball.x = state.p1.x;
+            } else if (state.phase !== "idle" && state.phase !== "gameover") {
+                updatePlayer(state.p1, p1Dx, p1Dy, dt, 0.18, 1.12);
+            }
+
+            if (config.mode === "pvp") {
+                let p2Dx = 0, p2Dy = 0;
+                if (keys.has("ArrowLeft")) p2Dx -= 1;
+                if (keys.has("ArrowRight")) p2Dx += 1;
+                if (keys.has("ArrowUp")) p2Dy -= 1;
+                if (keys.has("ArrowDown")) p2Dy += 1;
+                if (state.phase === "serve_wait" && state.server === 2) {
+                    state.p2.x = Math.max(-0.92, Math.min(0.92, state.p2.x + p2Dx * dt * 1.1));
+                    state.ball.x = state.p2.x;
+                } else if (state.phase !== "idle" && state.phase !== "gameover") {
+                    updatePlayer(state.p2, p2Dx, p2Dy, dt, -1.12, -0.18);
+                }
+            } else if (state.phase !== "idle" && state.phase !== "gameover") {
+                updateCpu(dt);
+            }
+
+            if (touchState.swing) {
+                touchState.swing = false;
+                trySwing(1, false, p1Dx, p1Dy);
+            }
+            if (touchState.smash) {
+                touchState.smash = false;
+                trySwing(1, true, p1Dx, p1Dy);
+            }
         }
 
         if (state.phase === "point_pause") {
@@ -1949,6 +2012,9 @@
     window.tennisGame = {
         init(canvasEl, netRef, initialConfig) {
             this.dispose();
+            if (window.tennisHero) window.tennisHero.dispose();
+            demoMode = false;
+            cursorAim.active = false;
             canvas = canvasEl;
             dotNetRef = netRef;
             if (initialConfig) {
@@ -2053,6 +2119,51 @@
                 canvas.removeEventListener("mousedown", onCanvasMouseDown);
             }
             keys.clear();
+            canvas = null;
+            ctx = null;
+            dotNetRef = null;
+        }
+    };
+
+    window.tennisHero = {
+        init(canvasEl) {
+            if (!canvasEl) return;
+            window.tennisGame.dispose();
+            this.dispose();
+
+            demoMode = true;
+            cursorAim.active = false;
+            canvas = canvasEl;
+            dotNetRef = null;
+            config = {
+                mode: "cpu",
+                difficulty: "pro",
+                court: "grass",
+                timeOfDay: "day",
+                gamesToWin: 3,
+                jugador1Name: "P1"
+            };
+
+            canvas.width = W * PIXEL_SCALE;
+            canvas.height = H * PIXEL_SCALE;
+            ctx = canvas.getContext("2d");
+            ctx.setTransform(PIXEL_SCALE, 0, 0, PIXEL_SCALE, 0, 0);
+            ctx.imageSmoothingEnabled = false;
+
+            state = createInitialState();
+            lastTimerSyncSec = -1;
+            setupServe();
+            lastTime = performance.now();
+            rafId = requestAnimationFrame(loop);
+        },
+
+        dispose() {
+            if (!demoMode) return;
+            demoMode = false;
+            if (rafId !== null) {
+                cancelAnimationFrame(rafId);
+                rafId = null;
+            }
             canvas = null;
             ctx = null;
             dotNetRef = null;
