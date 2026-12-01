@@ -277,7 +277,11 @@
         hudSig: "",
         lastBounceAt: 0,
         names: null,
-        pendingRoom: null
+        pendingRoom: null,
+        // Suavizado visual: la pelota se dibuja en (simulada + offset) y el offset se desvanece,
+        // así las correcciones del servidor nunca la hacen "teletransportarse".
+        ballOff: { x: 0, y: 0, z: 0 },
+        ballTau: 0.06
     };
     const isOnline = () => config.mode === "online" && online.slot !== null;
     // Apuntado con cursor: contra la CPU y en online (cada quien con su ratón)
@@ -1133,7 +1137,7 @@
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
     const r3 = (v) => Math.round(v * 1000) / 1000;
     const ONLINE_SESSION_KEY = "tenis_online_sesion";
-    const ONLINE_SEND_INTERVAL = 1 / 30;
+    const ONLINE_SEND_INTERVAL = 1 / 60;
     const PREDICTION_TIMEOUT_MS = 1500;
 
     // Mundo ⇄ vista: para el jugador 2 se invierten x e y (la misma función sirve en ambos sentidos)
@@ -1190,6 +1194,7 @@
         online.hudSig = "";
         online.lastBounceAt = 0;
         online.pendingRoom = null;
+        online.ballOff = { x: 0, y: 0, z: 0 };
         if (online.pingTimer) {
             clearInterval(online.pingTimer);
             online.pingTimer = null;
@@ -1338,6 +1343,7 @@
         config.timeOfDay = info.ambiente || config.timeOfDay;
         config.gamesToWin = info.juegos || config.gamesToWin;
         if (prevTime !== config.timeOfDay) setMusicMode();
+        syncBackdrop();
 
         // Si el partido se cortó (p. ej. el rival se fue), vuelve a la pantalla de espera
         if (!info.enJuego && state && state.phase !== "idle" && state.phase !== "gameover") {
@@ -1397,6 +1403,7 @@
             config.gamesToWin = snap.cfg[2] || config.gamesToWin;
         }
         if (prevTime !== config.timeOfDay) setMusicMode();
+        syncBackdrop();
         if (snap.n) online.names = snap.n;
 
         online.paused = snap.pz || null;
@@ -1445,6 +1452,8 @@
 
         // Pelota (si no estoy prediciendo un golpe propio)
         if (!predicting) {
+            const off = online.ballOff;
+            const seen = { x: b.x + off.x, y: b.y + off.y, z: b.z + off.z, lh: b.lastHitter, ph: prevPhase };
             const sb = snap.b;
             b.x = flip(sb[0]); b.y = flip(sb[1]); b.z = sb[2];
             b.vx = flip(sb[3]); b.vy = flip(sb[4]); b.vz = sb[5];
@@ -1458,6 +1467,19 @@
                 if (snap.ph === "rally") advanceBall(b, ahead, true);
                 else if (snap.ph === "serve_toss") advanceToss(b, ahead);
             }
+
+            // Desde dónde la estaba viendo hasta dónde está de verdad: se reparte en unos frames
+            let ox = seen.x - b.x, oy = seen.y - b.y, oz = seen.z - b.z;
+            const jump = Math.hypot(ox, oy);
+            const rivalHit = seen.lh !== 2 && b.lastHitter === 2;
+            const continuous = (seen.ph === "rally" || seen.ph === "serve_toss") &&
+                (snap.ph === "rally" || snap.ph === "serve_toss");
+            if (newRound || !continuous || jump > 1.1) {
+                ox = 0; oy = 0; oz = 0;
+            }
+            online.ballOff = { x: ox, y: oy, z: oz };
+            online.ballTau = rivalHit ? 0.1 : jump > 0.12 ? 0.08 : 0.05;
+            if (rivalHit || jump > 0.12) b.trail = [];
         }
         if (state.phase !== "rally") b.trail = [];
 
@@ -1544,6 +1566,10 @@
         if (me.swingTimer > 0.08) return;
 
         const now = performance.now();
+        // La pelota sale exactamente desde donde se ve (se "hornea" el suavizado pendiente)
+        const off = online.ballOff;
+        b.x += off.x; b.y += off.y; b.z = Math.max(0, b.z + off.z);
+        online.ballOff = { x: 0, y: 0, z: 0 };
         const ref = { x: flip(b.x), y: flip(b.y), z: b.z }; // dónde veo la pelota (mundo)
         let tx = 0, ty = -0.74;
 
@@ -1687,10 +1713,20 @@
         }
 
         // Pelota
+        // El offset se desvanece, pero la corrección nunca añade más de ~3.5 u/s a la velocidad
+        // real de la pelota: así se ve como un golpe rápido y no como un tirón.
+        const off = online.ballOff;
+        const mag = Math.hypot(off.x, off.y);
+        if (mag > 1e-4) {
+            const wanted = mag * (1 - Math.exp(-dt / online.ballTau));
+            const keep = Math.max(0, mag - Math.min(wanted, 3.5 * dt)) / mag;
+            off.x *= keep; off.y *= keep;
+        }
+        off.z *= Math.exp(-dt / online.ballTau);
         if (!blocked) {
             if (state.phase === "rally") {
                 advanceBall(b, dt, false);
-                b.trail.push({ x: b.x, y: b.y, z: b.z });
+                b.trail.push({ x: b.x + off.x, y: b.y + off.y, z: Math.max(0, b.z + off.z) });
                 if (b.trail.length > 7) b.trail.shift();
             } else if (state.phase === "serve_toss") {
                 advanceToss(b, dt);
@@ -2236,8 +2272,15 @@
         drawRacket(pos.x, pos.y + bodyBob, scale, player.swingTimer, player.swingSide, isNear);
     }
 
-    function drawBall() {
+    function displayBall() {
         const b = state.ball;
+        if (!isOnline()) return b;
+        const o = online.ballOff;
+        return { ...b, x: b.x + o.x, y: b.y + o.y, z: Math.max(0, b.z + o.z) };
+    }
+
+    function drawBall() {
+        const b = displayBall();
         const pos = project(b.x, b.y, b.z);
 
         // Estela en tiros rápidos / smash
@@ -2543,7 +2586,7 @@
         // Orden de profundidad (Y-sorting): jugador lejano -> casitas altas y red -> pelota/jugador cercano
         drawPlayerEntity(state.p2, false);
         drawUmpireTowers();
-        if (state.ball.y < 0) {
+        if (displayBall().y < 0) {
             drawBall();
             drawNet();
         } else {
@@ -2578,6 +2621,15 @@
         if ((e.code === "Enter" || e.code === "NumpadEnter") && tag === "BUTTON") {
             e.preventDefault();
             e.target.blur();
+        }
+
+        if (e.code === "KeyF" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && tag !== "BUTTON") {
+            toggleFullscreen();
+            return;
+        }
+        if (e.code === "Escape" && pseudoFs) {
+            toggleFullscreen();
+            return;
         }
 
         if (!keys.has(e.code)) {
@@ -2639,6 +2691,65 @@
         }
     }
 
+    // =====================================================================
+    //  PANTALLA COMPLETA (tecla F o botón con data-tennis-fs)
+    //  Usa la Fullscreen API; si el navegador no la soporta (p. ej. iPhone) cae a un
+    //  modo "pseudo" que fija el escenario sobre toda la ventana.
+    // =====================================================================
+    let stageEl = null;
+    let backdropEl = null;
+    let pseudoFs = false;
+
+    const isFullscreen = () => !!stageEl && (document.fullscreenElement === stageEl || pseudoFs);
+
+    function syncBackdrop() {
+        if (window.tennisBackdrop && isFullscreen()) {
+            window.tennisBackdrop.setTheme(config.court, config.timeOfDay);
+        }
+    }
+
+    function onFullscreenChange() {
+        if (!stageEl) return;
+        const on = isFullscreen();
+        if (on) stageEl.setAttribute("data-fs", pseudoFs ? "pseudo" : "native");
+        else stageEl.removeAttribute("data-fs");
+        document.documentElement.classList.toggle("tennis-fs-lock", on);
+
+        if (on && window.tennisBackdrop && backdropEl) {
+            window.tennisBackdrop.start(backdropEl, config.court, config.timeOfDay);
+        } else if (!on && window.tennisBackdrop) {
+            window.tennisBackdrop.stop();
+        }
+        if (dotNetRef) dotNetRef.invokeMethodAsync("OnFullscreenChanged", on).catch(() => {});
+    }
+
+    async function toggleFullscreen() {
+        if (!stageEl) return;
+        if (isFullscreen()) {
+            if (document.fullscreenElement) {
+                try { await document.exitFullscreen(); } catch { }
+            }
+            pseudoFs = false;
+            onFullscreenChange();
+            return;
+        }
+        if (stageEl.requestFullscreen) {
+            try {
+                await stageEl.requestFullscreen({ navigationUI: "hide" });
+                return; // onFullscreenChange llega por el evento
+            } catch { }
+        }
+        pseudoFs = true;
+        onFullscreenChange();
+    }
+
+    function onFsButtonClick(e) {
+        if (e.target?.closest?.("[data-tennis-fs]")) {
+            e.preventDefault();
+            toggleFullscreen();
+        }
+    }
+
     function onVisibilityChange() {
         if (isOnline()) sendToHub("Visibilidad", document.hidden);
         if (!audioCtx || !masterGain) return;
@@ -2680,6 +2791,8 @@
             window.addEventListener("keydown", onKeyDown);
             window.addEventListener("keyup", onKeyUp);
             document.addEventListener("click", blurClickedButton, true);
+            document.addEventListener("click", onFsButtonClick);
+            document.addEventListener("fullscreenchange", onFullscreenChange);
             canvas.addEventListener("pointermove", onCanvasPointerMove);
             canvas.addEventListener("mousedown", onCanvasMouseDown);
             if (!visibilityBound) {
@@ -2715,6 +2828,16 @@
             if (prevTime !== config.timeOfDay) {
                 setMusicMode();
             }
+            syncBackdrop();
+        },
+
+        setStage(stage, backdrop) {
+            stageEl = stage || null;
+            backdropEl = backdrop || null;
+        },
+
+        toggleFullscreen() {
+            return toggleFullscreen();
         },
 
         setMuted(val) {
@@ -2758,6 +2881,7 @@
                 me: { x: r3(state.p1.x), y: r3(state.p1.y), points: state.p1.points, games: state.p1.games },
                 rival: { x: r3(state.p2.x), y: r3(state.p2.y), points: state.p2.points, games: state.p2.games },
                 ball: { x: r3(b.x), y: r3(b.y), z: r3(b.z), vy: r3(b.vy), lastHitter: b.lastHitter, bounces: b.bouncesOnSide },
+                drawnBall: (() => { const d = displayBall(); return { x: r3(d.x), y: r3(d.y), z: r3(d.z) }; })(),
                 rallyHits: state.rallyHits,
                 paused: online.paused
             };
@@ -2839,6 +2963,16 @@
             window.removeEventListener("keydown", onKeyDown);
             window.removeEventListener("keyup", onKeyUp);
             document.removeEventListener("click", blurClickedButton, true);
+            document.removeEventListener("click", onFsButtonClick);
+            document.removeEventListener("fullscreenchange", onFullscreenChange);
+            if (isFullscreen()) {
+                if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+                pseudoFs = false;
+                document.documentElement.classList.remove("tennis-fs-lock");
+            }
+            if (window.tennisBackdrop) window.tennisBackdrop.stop();
+            stageEl = null;
+            backdropEl = null;
             if (visibilityBound) {
                 document.removeEventListener("visibilitychange", onVisibilityChange);
                 document.removeEventListener("contextmenu", blockInteractions, true);

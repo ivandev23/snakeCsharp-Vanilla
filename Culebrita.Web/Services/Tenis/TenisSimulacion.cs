@@ -231,8 +231,10 @@ public sealed class TenisSimulacion
         Golpes++;
         _eventos.Add(["hit", slot, potente ? 1 : 0, id]);
 
-        // Avanza la pelota desde el instante rebobinado hasta "ahora"
-        var restante = Tiempo - elegido.T;
+        // Avanza la pelota desde el instante rebobinado, pero solo la MITAD del tiempo perdido:
+        // si se avanzara todo, al rival le "aparecería" la pelota ya cerca. Así el lag se reparte
+        // entre los dos (el que golpea ve una corrección mínima, suavizada en su pantalla).
+        var restante = (Tiempo - elegido.T) * 0.5;
         while (restante > 1e-6 && Fase == "rally")
         {
             var h = Math.Min(PasoFijo, restante);
