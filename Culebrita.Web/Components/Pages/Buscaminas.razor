@@ -1,0 +1,919 @@
+@page "/buscaminas"
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@using System.Text.Json
+@using Culebrita.Web.Services
+@inject IJSRuntime JS
+@inject RankingService RankingService
+@inject NavigationManager Navigation
+@inject Culebrita.Web.Services.Buscaminas.SalaBuscaminasService SalasBuscaminas
+
+<PageTitle>Buscaminas — Arcade</PageTitle>
+
+<main class="bm-page">
+    <header class="bm-topbar">
+        <div class="brand">
+            <a href="/" class="icon-btn" title="Volver al inicio" aria-label="Volver al inicio">
+                <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#arrow-left")" /></svg>
+            </a>
+            <div class="brand-icon" aria-hidden="true">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#mine")" /></svg>
+            </div>
+            <h1 class="brand-title">Buscaminas</h1>
+        </div>
+        <nav class="bm-topbar-actions">
+            <a href="/jugar" class="btn-secondary compact-btn" title="Culebrita">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#snake")" /></svg>
+                <span>Culebrita</span>
+            </a>
+            <a href="/tenis" class="btn-secondary compact-btn" title="Tenis">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#tennis")" /></svg>
+                <span>Tenis</span>
+            </a>
+            <a href="/perfil" class="icon-btn" title="Mi perfil" aria-label="Mi perfil">
+                <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#user")" /></svg>
+            </a>
+            <button type="button" class="icon-btn" @onclick="AlternarSonidoAsync" title="@(_silenciado ? "Activar sonido" : "Silenciar")" aria-label="@(_silenciado ? "Activar sonido" : "Silenciar")">
+                <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#{(_silenciado ? "volume-off" : "volume-on")}")" /></svg>
+            </button>
+            <button type="button" class="icon-btn" @onclick="AlternarTemaAsync" title="Cambiar tema" aria-label="Cambiar entre modo claro y oscuro">
+                <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#{(_esModoOscuro ? "sun" : "moon")}")" /></svg>
+            </button>
+        </nav>
+    </header>
+
+    <div class="bm-shell">
+        <section class="bm-main">
+            <div class="bm-arena @(_modo == "online" ? "is-online" : "")" @ref="_arenaRef">
+                <div class="arena-backdrop" aria-hidden="true">
+                    <img class="@(MiEscena == 0 ? "on" : "")" src="@Assets["escenarios/bosque-verde.svg"]" alt="" />
+                    <img class="@(MiEscena == 1 ? "on" : "")" src="@Assets["escenarios/bosque-lluvia.svg"]" alt="" />
+                    <img class="@(MiEscena == 2 ? "on" : "")" src="@Assets["escenarios/bosque-invierno.svg"]" alt="" />
+                    <img class="@(MiEscena == 3 ? "on" : "")" src="@Assets["escenarios/bosque-otono.svg"]" alt="" />
+                </div>
+                <canvas class="arena-fx" data-bm-fx aria-hidden="true"></canvas>
+                <div class="arena-scrim" aria-hidden="true"></div>
+
+                <header class="arena-hud">
+                    <span class="hud-pill hud-mode">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#mine")" /></svg>
+                        @(_modo == "online" ? "Buscaminas online" : "Buscaminas")
+                    </span>
+                    <span class="hud-pill">@NombreDificultad(_dificultad)</span>
+                    @if (_modo == "online" && EnSala)
+                    {
+                        <span class="hud-pill">Sala @_codigoSala</span>
+                    }
+                    <span class="hud-pill hud-time">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#clock")" /></svg>
+                        <strong class="mono-val" data-bm-time>00:00</strong>
+                    </span>
+                </header>
+                <span class="arena-vs" aria-hidden="true">VS</span>
+
+                <!-- Tu tablero -->
+                <div class="arena-player me">
+                    <div class="bm-board-area" @ref="_areaRef">
+                        <div class="bm-board scene-@MiEscena" style="@EstiloEscena(_estado.Progreso)" @ref="_frameRef">
+                            <img class="bm-bg @(MiEscena == 0 ? "on" : "")" src="@Assets["escenarios/bosque-verde.svg"]" alt="" aria-hidden="true" />
+                            <img class="bm-bg @(MiEscena == 1 ? "on" : "")" src="@Assets["escenarios/bosque-lluvia.svg"]" alt="" aria-hidden="true" />
+                            <img class="bm-bg @(MiEscena == 2 ? "on" : "")" src="@Assets["escenarios/bosque-invierno.svg"]" alt="" aria-hidden="true" />
+                            <img class="bm-bg @(MiEscena == 3 ? "on" : "")" src="@Assets["escenarios/bosque-otono.svg"]" alt="" aria-hidden="true" />
+                            <canvas class="bm-canvas" @ref="_canvasRef" aria-label="Tablero del buscaminas"></canvas>
+
+                            <button type="button" class="bm-fs-toggle" data-bm-fs
+                                    title="@(_pantallaCompleta ? "Salir de pantalla completa (F o Esc)" : "Pantalla completa (F)")"
+                                    aria-label="@(_pantallaCompleta ? "Salir de pantalla completa" : "Pantalla completa")">
+                                <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#{(_pantallaCompleta ? "compress" : "expand")}")" /></svg>
+                            </button>
+
+                            @if (_modo == "online")
+                            {
+                                @if (_cuentaAtras is int n)
+                                {
+                                    <div class="bm-overlay light">
+                                        <span class="countdown-number" @key="n">@(n > 0 ? n.ToString() : "¡YA!")</span>
+                                    </div>
+                                }
+                                else if (!EnSala || _sala?.Estado != "jugando")
+                                {
+                                    <div class="bm-overlay">
+                                        <div class="overlay-card">
+                                            @if (_resultado is not null && _sala?.Estado == "fin")
+                                            {
+                                                var gane = _resultado.Ganador == _miSlot;
+                                                <span class="overlay-badge @(gane ? "gold" : "danger")">@(gane ? "★ ¡Victoria! ★" : "Derrota")</span>
+                                                <h2 class="overlay-title">@(gane ? "¡Ganaste!" : "Perdiste")</h2>
+                                                <p class="overlay-subtitle">@TextoMotivo(_resultado, gane)</p>
+                                                <p class="overlay-subtitle">Tú: <strong>@ProgresoDe(_resultado, _miSlot)</strong> • @NombreRival: <strong>@ProgresoDe(_resultado, 3 - _miSlot)</strong></p>
+                                            }
+                                            else
+                                            {
+                                                <span class="overlay-badge">Buscaminas online</span>
+                                                <h2 class="overlay-title">Carrera 1 vs 1</h2>
+                                                <p class="overlay-subtitle">El mismo tablero para los dos: gana quien lo despeje primero. Si pisas una mina, pierdes. @EstadoOnlineTexto</p>
+                                            }
+                                            @if (PuedeMarcarListo)
+                                            {
+                                                <button type="button" class="@(YoListo ? "btn-secondary" : "btn-primary")" @onclick="AlternarListoAsync">
+                                                    @(YoListo ? "Cancelar" : _resultado is not null ? "Revancha" : "¡Estoy listo!")
+                                                </button>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            }
+                            else if (_estado.Status == "won")
+                            {
+                                <div class="bm-overlay">
+                                    <div class="overlay-card">
+                                        <span class="overlay-badge gold">★ Tablero despejado ★</span>
+                                        <h2 class="overlay-title">¡Ganaste!</h2>
+                                        <p class="overlay-subtitle">@NombreDificultad(_dificultad) en <strong>@FormatearTiempo(_estado.TiempoMs)</strong></p>
+                                        @if (_nuevoRecord)
+                                        {
+                                            <span class="overlay-badge gold">¡Nuevo récord personal!</span>
+                                        }
+                                        else if (MiMejor is int mejor)
+                                        {
+                                            <p class="overlay-subtitle">Tu récord: @FormatearTiempo(mejor)</p>
+                                        }
+                                        @if (_jugadorActual is null)
+                                        {
+                                            <a href="/perfil" class="btn-secondary">Crea un perfil para salir en el ranking</a>
+                                        }
+                                        <button type="button" class="btn-primary" @onclick="NuevaPartidaAsync">Otra partida</button>
+                                    </div>
+                                </div>
+                            }
+                            else if (_estado.Status == "lost")
+                            {
+                                <div class="bm-overlay soft">
+                                    <div class="overlay-card">
+                                        <span class="overlay-badge danger">¡BOOM!</span>
+                                        <h2 class="overlay-title">Pisaste una mina</h2>
+                                        <p class="overlay-subtitle">Llevabas el @(_estado.Progreso.ToString("0"))% del tablero.</p>
+                                        <button type="button" class="btn-primary" @onclick="NuevaPartidaAsync">Reintentar</button>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="arena-card scene-@MiEscena" style="@EstiloEscena(_estado.Progreso)">
+                        <div class="card-avatar-wrap">
+                            @if (!string.IsNullOrWhiteSpace(_jugadorActual?.FotoDataUrl))
+                            {
+                                <img class="card-avatar" src="@_jugadorActual.FotoDataUrl" alt="" />
+                            }
+                            else
+                            {
+                                <span class="card-avatar">@Inicial(MiNombre)</span>
+                            }
+                        </div>
+                        <div class="card-id">
+                            <span class="card-name">@MiNombre</span>
+                            @if (_modo == "online")
+                            {
+                                <span class="card-tag">Tú</span>
+                            }
+                            <span class="scene-chip">
+                                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#{IconoEscena(MiEscena)}")" /></svg>
+                                @NombreEscena(MiEscena) • @(_estado.Progreso.ToString("0"))%
+                            </span>
+                        </div>
+                        <div class="card-stat" title="Minas por marcar">
+                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#flag")" /></svg>
+                            <strong class="mono-val" data-bm-mines>000</strong>
+                        </div>
+                        <div class="card-time">
+                            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#clock")" /></svg>
+                            <strong class="mono-val" data-bm-time>00:00</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tablero del rival (online) -->
+                <div class="arena-player rival">
+                    <div class="bm-board-area" @ref="_rivalAreaRef">
+                        <div class="bm-board rival-board scene-@RivalEscena" style="@EstiloEscena(RivalProgreso)" @ref="_rivalFrameRef">
+                            <img class="bm-bg @(RivalEscena == 0 ? "on" : "")" src="@Assets["escenarios/bosque-verde.svg"]" alt="" aria-hidden="true" />
+                            <img class="bm-bg @(RivalEscena == 1 ? "on" : "")" src="@Assets["escenarios/bosque-lluvia.svg"]" alt="" aria-hidden="true" />
+                            <img class="bm-bg @(RivalEscena == 2 ? "on" : "")" src="@Assets["escenarios/bosque-invierno.svg"]" alt="" aria-hidden="true" />
+                            <img class="bm-bg @(RivalEscena == 3 ? "on" : "")" src="@Assets["escenarios/bosque-otono.svg"]" alt="" aria-hidden="true" />
+                            <canvas class="bm-canvas" @ref="_rivalCanvasRef" aria-label="Tablero del rival"></canvas>
+                            @if (!RivalPresente)
+                            {
+                                <div class="bm-overlay soft">
+                                    <div class="overlay-card">
+                                        <span class="overlay-badge">Rival</span>
+                                        <p class="overlay-subtitle">@(EnSala ? $"Esperando rival… Código: {_codigoSala}" : "Aquí verás el avance de tu rival.")</p>
+                                    </div>
+                                </div>
+                            }
+                            else if (_sala?.Estado != "jugando" && _resultado is null)
+                            {
+                                <div class="bm-overlay soft">
+                                    <span class="overlay-badge">@(Rival!.Listo ? "Listo ✓" : "Esperando…")</span>
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="arena-card scene-@RivalEscena" style="@EstiloEscena(RivalProgreso)">
+                        <div class="card-avatar-wrap">
+                            @if (!string.IsNullOrWhiteSpace(_fotoRival))
+                            {
+                                <img class="card-avatar" src="@_fotoRival" alt="" />
+                            }
+                            else
+                            {
+                                <span class="card-avatar">@Inicial(NombreRival)</span>
+                            }
+                        </div>
+                        <div class="card-id">
+                            <span class="card-name">@NombreRival</span>
+                            <span class="card-tag">Rival</span>
+                            <span class="scene-chip">
+                                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#{IconoEscena(RivalEscena)}")" /></svg>
+                                @NombreEscena(RivalEscena) • @(RivalProgreso.ToString("0"))%
+                            </span>
+                        </div>
+                        <div class="card-progress" aria-label="Progreso del rival">
+                            <span style="width: @(RivalProgreso.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <p class="bm-hint">
+                <span class="hint-desktop"><strong>Clic</strong> abre • <strong>Clic derecho</strong> pone bandera • <strong>Clic en un número</strong> con sus banderas abre las vecinas • <strong>F</strong> pantalla completa</span>
+                <span class="hint-touch"><strong>Toca</strong> para abrir • <strong>Mantén pulsado</strong> para poner bandera (o usa el modo bandera) • Toca un número para abrir sus vecinas</span>
+            </p>
+        </section>
+
+        <aside class="bm-panel">
+            <div class="panel-section">
+                <span class="section-label">Modo</span>
+                <div class="pill-grid two">
+                    <button type="button" class="pill-btn @(_modo == "solo" ? "active" : "")" @onclick='() => CambiarModoAsync("solo")'>Solo</button>
+                    <button type="button" class="pill-btn @(_modo == "online" ? "active" : "")" @onclick='() => CambiarModoAsync("online")'>Online 1 vs 1</button>
+                </div>
+            </div>
+
+            @if (_modo == "online")
+            {
+                <div class="panel-section online-box">
+                    <span class="section-label">Sala online</span>
+                    @if (!EnSala)
+                    {
+                        <p class="online-help">
+                            @(_jugadorActual is null ? "Sin perfil saldrás como «Anfitrión» o «Invitado»." : $"Juegas como {_jugadorActual.Nombre}.")
+                            Crea una sala y pásale el código o el enlace a tu rival.
+                        </p>
+                        <button type="button" class="btn-primary" disabled="@_onlineOcupado" @onclick="CrearSalaAsync">@(_onlineOcupado ? "Conectando…" : "Crear sala")</button>
+                        <div class="online-join">
+                            <input class="text-input online-code-input" maxlength="5" placeholder="CÓDIGO" autocomplete="off" spellcheck="false"
+                                   aria-label="Código de sala" @bind="_codigoUnirse" @bind:event="oninput" @onkeydown="AlTeclearCodigoAsync" />
+                            <button type="button" class="btn-secondary" disabled="@(_onlineOcupado || string.IsNullOrWhiteSpace(_codigoUnirse))" @onclick="UnirseSalaAsync">Unirse</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="room-code-card">
+                            <span class="room-code-label">@(_miSlot == 1 ? "Código de tu sala" : "Sala")</span>
+                            <span class="room-code">@_codigoSala</span>
+                            <div class="room-code-actions">
+                                <button type="button" class="pill-btn" @onclick='() => CopiarAsync(_codigoSala, "codigo")'>@(_copiado == "codigo" ? "¡Copiado!" : "Copiar código")</button>
+                                <button type="button" class="pill-btn" @onclick='() => CopiarAsync($"{Navigation.BaseUri}buscaminas?sala={_codigoSala}", "enlace")'>@(_copiado == "enlace" ? "¡Copiado!" : "Copiar enlace")</button>
+                            </div>
+                        </div>
+                        <ul class="room-players">
+                            @for (var i = 0; i < 2; i++)
+                            {
+                                var j = _sala?.Jugadores is { Length: 2 } js ? js[i] : null;
+                                <li class="room-player @(j is null ? "empty" : "")">
+                                    <span class="room-player-name">@(j?.Nombre ?? "Esperando rival…") @(i + 1 == _miSlot ? "(tú)" : "")</span>
+                                    @if (j is not null)
+                                    {
+                                        <span class="room-player-state @(j.Listo || _sala?.Estado == "jugando" ? "ready" : "") @(j.Conectado ? "" : "off")">
+                                            @(!j.Conectado ? "Desconectado" : _sala?.Estado == "jugando" ? $"{j.Progreso:0}%" : j.Listo ? "Listo ✓" : "No listo")
+                                        </span>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                        <p class="online-help">@EstadoOnlineTexto</p>
+                        @if (PuedeMarcarListo)
+                        {
+                            <button type="button" class="@(YoListo ? "btn-secondary" : "btn-primary")" @onclick="AlternarListoAsync">
+                                @(YoListo ? "Cancelar listo" : _resultado is not null ? "Revancha" : "¡Estoy listo!")
+                            </button>
+                        }
+                        <button type="button" class="btn-secondary" @onclick="SalirSalaAsync">Salir de la sala</button>
+                    }
+                    @if (_onlineMensaje is not null)
+                    {
+                        <p class="online-msg">@_onlineMensaje</p>
+                    }
+                </div>
+            }
+
+            <div class="panel-section">
+                <span class="section-label">Dificultad</span>
+                <div class="pill-grid three">
+                    @foreach (var d in Dificultades)
+                    {
+                        <button type="button" class="pill-btn @(_dificultad == d ? "active" : "")"
+                                disabled="@(_modo == "online" && (_miSlot != 1 || _sala?.Estado == "jugando"))"
+                                title="@(_modo == "online" && _miSlot != 1 ? "La dificultad la elige el anfitrión" : null)"
+                                @onclick="() => CambiarDificultadAsync(d)">
+                            @NombreDificultad(d)
+                        </button>
+                    }
+                </div>
+                <span class="diff-detail">@DetalleDificultad(_dificultad)</span>
+            </div>
+
+            <div class="panel-section">
+                <button type="button" class="pill-btn flag-toggle @(_modoBandera ? "active" : "")" @onclick="AlternarModoBanderaAsync" aria-pressed="@(_modoBandera ? "true" : "false")">
+                    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#flag")" /></svg>
+                    Modo bandera: @(_modoBandera ? "ON" : "OFF")
+                </button>
+                @if (_modo == "solo")
+                {
+                    <button type="button" class="btn-primary full-width" @onclick="NuevaPartidaAsync">Nueva partida</button>
+                }
+            </div>
+
+            <div class="panel-section bm-records">
+                <span class="section-label">Tus mejores tiempos</span>
+                @foreach (var d in Dificultades)
+                {
+                    <div class="record-row">
+                        <span>@NombreDificultad(d)</span>
+                        <strong class="mono-val">@(_mejores.TryGetValue(d, out var ms) ? FormatearTiempo(ms) : "—")</strong>
+                    </div>
+                }
+            </div>
+
+            <div class="panel-section bm-scenes">
+                <span class="section-label">Escenarios</span>
+                <ul>
+                    <li class="@(MiEscena == 0 ? "on" : "")"><i style="--c: #22c55e"></i> Bosque Verde <small>0-25%</small></li>
+                    <li class="@(MiEscena == 1 ? "on" : "")"><i style="--c: #38bdf8"></i> Bosque Lluvia <small>25-50%</small></li>
+                    <li class="@(MiEscena == 2 ? "on" : "")"><i style="--c: #e0f2fe"></i> Bosque Invierno <small>50-75%</small></li>
+                    <li class="@(MiEscena == 3 ? "on" : "")"><i class="sunset-dot"></i> Bosque Otoño <small>75-100% • 8 atardeceres</small></li>
+                </ul>
+            </div>
+        </aside>
+    </div>
+
+    <div class="bm-ranking-wrap">
+        <TablaRankingBuscaminas Ranking="_ranking"
+                                Dificultad="@_dificultadRanking"
+                                PlayerId="@_playerId"
+                                JugadorActual="_jugadorActual"
+                                OnDificultadChanged="CambiarDificultadRankingAsync" />
+    </div>
+</main>
+
+@code {
+    private static readonly string[] Dificultades = ["Facil", "Normal", "Dificil"];
+    private static readonly string[] ColoresOtono = ["#D9AE35", "#36C5D9", "#8B55B5", "#E98A32", "#54A85B", "#F2D447", "#4169D8", "#E98ACB"];
+    private static readonly JsonSerializerOptions JsonWeb = new(JsonSerializerDefaults.Web);
+
+    private ElementReference _arenaRef, _areaRef, _frameRef, _canvasRef, _rivalAreaRef, _rivalFrameRef, _rivalCanvasRef;
+    private DotNetObjectReference<Buscaminas>? _selfRef;
+    private bool _jsListo, _disposed, _pantallaCompleta, _silenciado, _esModoOscuro = true, _modoBandera, _nuevoRecord;
+
+    private string _modo = "solo";
+    private string _dificultad = "Normal";
+    private string _dificultadRanking = "Normal";
+    private EstadoJs _estado = new();
+    private readonly Dictionary<string, int> _mejores = [];
+    private IReadOnlyList<RegistroBuscaminas> _ranking = [];
+
+    private string? _playerId;
+    private JugadorRanking? _jugadorActual;
+
+    // ---------------- Online ----------------
+    [SupplyParameterFromQuery(Name = "sala")]
+    public string? SalaQuery { get; set; }
+
+    private SalaInfo? _sala;
+    private int _miSlot;
+    private string? _codigoSala, _codigoUnirse, _copiado, _onlineMensaje, _fotoRival, _fotoRivalDe;
+    private bool _onlineOcupado;
+    private FinInfo? _resultado;
+    private int? _cuentaAtras;
+    private CancellationTokenSource? _cuentaCts;
+
+    private bool EnSala => _miSlot > 0;
+    private JugadorInfo? Yo => EnSala && _sala?.Jugadores is { Length: 2 } j ? j[_miSlot - 1] : null;
+    private JugadorInfo? Rival => EnSala && _sala?.Jugadores is { Length: 2 } j ? j[2 - _miSlot] : null;
+    private bool RivalPresente => Rival is not null;
+    private bool YoListo => Yo?.Listo == true;
+    private bool PuedeMarcarListo => EnSala && RivalPresente && Rival!.Conectado && _sala?.Estado != "jugando" && _cuentaAtras is null;
+    private string NombreRival => Rival?.Nombre ?? "Rival";
+    private double RivalProgreso => _modo == "online" ? Rival?.Progreso ?? 0 : 0;
+    private string MiNombre => _modo == "online" && Yo is not null ? Yo.Nombre : _jugadorActual?.Nombre ?? "Jugador";
+    private int MiEscena => Escena(_estado.Progreso);
+    private int RivalEscena => Escena(RivalProgreso);
+    private int? MiMejor => _mejores.TryGetValue(_dificultad, out var v) ? v : null;
+
+    private string EstadoOnlineTexto
+    {
+        get
+        {
+            if (!EnSala) return "Crea una sala o únete con un código.";
+            if (!RivalPresente) return $"Comparte el código {_codigoSala} (o el enlace) con tu rival.";
+            var r = Rival!;
+            if (!r.Conectado) return $"{r.Nombre} se desconectó. Esperando a que vuelva…";
+            if (_sala?.Estado == "jugando") return $"Jugando contra {r.Nombre}.";
+            if (YoListo && r.Listo) return "¡Empezando!";
+            if (YoListo) return $"Estás listo. Esperando a {r.Nombre}…";
+            if (r.Listo) return $"{r.Nombre} ya está listo. ¡Dale a «Listo»!";
+            return "Cuando los dos estén listos empieza la cuenta atrás.";
+        }
+    }
+
+    public sealed class EstadoJs
+    {
+        public string Status { get; set; } = "ready";
+        public double Progreso { get; set; }
+        public int Escena { get; set; }
+        public int Otono { get; set; } = -1;
+        public int Minas { get; set; }
+        public int TiempoMs { get; set; }
+    }
+
+    public sealed class JugadorInfo
+    {
+        public string Nombre { get; set; } = "";
+        public bool Conectado { get; set; }
+        public bool Listo { get; set; }
+        public double Progreso { get; set; }
+        public int? TiempoMs { get; set; }
+    }
+
+    public sealed class SalaInfo
+    {
+        public string Codigo { get; set; } = "";
+        public int TuSlot { get; set; }
+        public JugadorInfo?[] Jugadores { get; set; } = [];
+        public string Dificultad { get; set; } = "Normal";
+        public string Estado { get; set; } = "lobby";
+        public int Partida { get; set; }
+        public int Ganador { get; set; }
+        public string? Motivo { get; set; }
+    }
+
+    public sealed class FinInfo
+    {
+        public int Partida { get; set; }
+        public int Ganador { get; set; }
+        public string? Motivo { get; set; }
+        public int?[] Tiempos { get; set; } = [];
+        public double[] Progresos { get; set; } = [];
+    }
+
+    public sealed class RespuestaSalaJs
+    {
+        public bool Ok { get; set; }
+        public string? Error { get; set; }
+        public string? Codigo { get; set; }
+        public int Slot { get; set; }
+    }
+
+    // ================================================================== ciclo de vida
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefrescarRankingAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        var tema = await JS.InvokeAsync<string>("snakeGame.getStorage", "culebrita_theme", "dark");
+        _esModoOscuro = tema != "light";
+        _silenciado = await JS.InvokeAsync<string>("snakeGame.getStorage", "culebrita_muted", "false") == "true";
+        var dif = await JS.InvokeAsync<string>("snakeGame.getStorage", "buscaminas_dificultad", "Normal");
+        if (Dificultades.Contains(dif)) _dificultad = _dificultadRanking = dif;
+
+        _selfRef = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("buscaminas.init", _canvasRef, _frameRef, _areaRef, _rivalCanvasRef, _rivalFrameRef, _rivalAreaRef, _arenaRef, _selfRef, _dificultad);
+        _jsListo = true;
+
+        foreach (var d in Dificultades)
+        {
+            var v = await JS.InvokeAsync<string>("snakeGame.getStorage", $"buscaminas_mejor_{d}", "");
+            if (int.TryParse(v, out var ms) && ms > 0) _mejores[d] = ms;
+        }
+
+        try
+        {
+            _playerId = await JS.InvokeAsync<string>("snakeGame.getOrCreatePlayerId");
+            _jugadorActual = await RankingService.ObtenerPorIdAsync(_playerId);
+            if (_jugadorActual is not null)
+            {
+                // El récord del ranking también cuenta como "tu mejor tiempo"
+                foreach (var (d, ms) in await RankingService.ObtenerTiemposBuscaminasAsync(_playerId))
+                    if (!_mejores.TryGetValue(d, out var local) || ms < local) _mejores[d] = ms;
+            }
+        }
+        catch
+        {
+        }
+
+        RankingService.BuscaminasActualizado += AlActualizarRanking;
+        await RefrescarRankingAsync();
+        await IniciarOnlineAutomaticoAsync();
+        StateHasChanged();
+    }
+
+    // ================================================================== eventos del juego (JS)
+
+    [JSInvokable]
+    public async Task OnBuscaminas(string tipo, string? dato)
+    {
+        switch (tipo)
+        {
+            case "estado":
+                var nuevo = dato is null ? null : JsonSerializer.Deserialize<EstadoJs>(dato, JsonWeb);
+                if (nuevo is null) break;
+                var antes = _estado.Status;
+                _estado = nuevo;
+                if (nuevo.Status == "ready" || nuevo.Status == "playing") _nuevoRecord = false;
+                if (_modo == "solo" && antes != "won" && nuevo.Status == "won")
+                    await RegistrarVictoriaAsync(nuevo.TiempoMs);
+                break;
+            case "sala":
+                var info = dato is null ? null : JsonSerializer.Deserialize<SalaInfo>(dato, JsonWeb);
+                if (info is not null)
+                {
+                    _sala = info;
+                    _miSlot = info.TuSlot;
+                    _codigoSala = info.Codigo;
+                    if (Dificultades.Contains(info.Dificultad)) _dificultad = info.Dificultad;
+                }
+                break;
+            case "cuenta":
+                _resultado = null;
+                _ = IniciarCuentaAtrasAsync(int.TryParse(dato, out var ms) ? ms : 3000);
+                break;
+            case "fin":
+                _resultado = dato is null ? null : JsonSerializer.Deserialize<FinInfo>(dato, JsonWeb);
+                _cuentaCts?.Cancel();
+                _cuentaAtras = null;
+                break;
+            case "rival_salio":
+                _onlineMensaje = $"{dato ?? "Tu rival salió."} El código sigue activo.";
+                break;
+            case "sala_cerrada":
+                LimpiarSala();
+                _onlineMensaje = dato ?? "La sala se cerró.";
+                break;
+            case "desconectado":
+                LimpiarSala();
+                _onlineMensaje = "Se perdió la conexión con el servidor.";
+                break;
+            case "reconectando":
+                _onlineMensaje = "Se cortó la conexión. Reconectando…";
+                break;
+            case "reconectado":
+                _onlineMensaje = "¡Reconectado!";
+                break;
+        }
+
+        await ActualizarFotoRivalAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public Task OnBuscaminasFullscreen(bool activo)
+    {
+        _pantallaCompleta = activo;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private async Task RegistrarVictoriaAsync(int tiempoMs)
+    {
+        if (tiempoMs <= 0) return;
+        var anterior = MiMejor;
+        _nuevoRecord = anterior is null || tiempoMs < anterior;
+        if (_nuevoRecord)
+        {
+            _mejores[_dificultad] = tiempoMs;
+            await JS.InvokeVoidAsync("snakeGame.setStorage", $"buscaminas_mejor_{_dificultad}", tiempoMs);
+        }
+        if (_jugadorActual is not null && !string.IsNullOrWhiteSpace(_playerId))
+        {
+            try
+            {
+                await RankingService.GuardarTiempoBuscaminasAsync(_playerId, _dificultad, tiempoMs);
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private void AlActualizarRanking()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(async () =>
+        {
+            await RefrescarRankingAsync();
+            if (!_disposed) StateHasChanged();
+        });
+    }
+
+    private async Task RefrescarRankingAsync()
+    {
+        try { _ranking = await RankingService.ObtenerRankingBuscaminasAsync(_dificultadRanking); }
+        catch { _ranking = []; }
+    }
+
+    private async Task CambiarDificultadRankingAsync(string dif)
+    {
+        _dificultadRanking = dif;
+        await RefrescarRankingAsync();
+    }
+
+    // ================================================================== controles
+
+    private async Task NuevaPartidaAsync()
+    {
+        _nuevoRecord = false;
+        if (_jsListo) await JS.InvokeVoidAsync("buscaminas.newGame", _dificultad);
+    }
+
+    private async Task CambiarDificultadAsync(string dif)
+    {
+        if (_modo == "online")
+        {
+            if (_miSlot == 1 && _sala?.Estado != "jugando")
+                await JS.InvokeVoidAsync("buscaminas.onlineConfigure", dif);
+            return;
+        }
+        _dificultad = dif;
+        _dificultadRanking = dif;
+        await JS.InvokeVoidAsync("snakeGame.setStorage", "buscaminas_dificultad", dif);
+        await RefrescarRankingAsync();
+        await NuevaPartidaAsync();
+    }
+
+    private async Task AlternarModoBanderaAsync()
+    {
+        _modoBandera = !_modoBandera;
+        await JS.InvokeVoidAsync("buscaminas.setFlagMode", _modoBandera);
+    }
+
+    private async Task AlternarSonidoAsync()
+    {
+        _silenciado = !_silenciado;
+        await JS.InvokeVoidAsync("snakeGame.setStorage", "culebrita_muted", _silenciado ? "true" : "false");
+        await JS.InvokeVoidAsync("buscaminas.setMuted", _silenciado);
+    }
+
+    private async Task AlternarTemaAsync()
+    {
+        _esModoOscuro = !_esModoOscuro;
+        await JS.InvokeVoidAsync("snakeGame.setTheme", _esModoOscuro ? "dark" : "light");
+    }
+
+    // ================================================================== online
+
+    private async Task CambiarModoAsync(string modo)
+    {
+        if (modo == _modo) return;
+        if (_modo == "online" && EnSala) await SalirSalaAsync();
+        _modo = modo;
+        _onlineMensaje = null;
+        _resultado = null;
+        if (_jsListo) await JS.InvokeVoidAsync("buscaminas.newGame", _dificultad);
+    }
+
+    private async Task IniciarOnlineAutomaticoAsync()
+    {
+        try
+        {
+            var r = await JS.InvokeAsync<RespuestaSalaJs?>("buscaminas.onlineResume");
+            if (r is { Ok: true })
+            {
+                _modo = "online";
+                EntrarEnSala(r);
+                _onlineMensaje = "Volviste a tu sala.";
+                return;
+            }
+        }
+        catch (JSException)
+        {
+        }
+
+        var codigo = new string((SalaQuery ?? "").Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+        if (codigo.Length > 0)
+        {
+            _modo = "online";
+            _codigoUnirse = codigo;
+            await UnirseSalaAsync();
+        }
+    }
+
+    private void EntrarEnSala(RespuestaSalaJs r)
+    {
+        _miSlot = r.Slot;
+        _codigoSala = r.Codigo;
+        _copiado = null;
+        _onlineMensaje = null;
+        _resultado = null;
+    }
+
+    private string NombreOnline(string porDefecto) =>
+        string.IsNullOrWhiteSpace(_jugadorActual?.Nombre) ? porDefecto : _jugadorActual.Nombre;
+
+    private async Task CrearSalaAsync()
+    {
+        if (_onlineOcupado) return;
+        _onlineOcupado = true;
+        _onlineMensaje = null;
+        try
+        {
+            var r = await JS.InvokeAsync<RespuestaSalaJs>("buscaminas.onlineCreate", NombreOnline("Anfitrión"), _playerId);
+            if (r.Ok) EntrarEnSala(r);
+            else _onlineMensaje = r.Error ?? "No se pudo crear la sala.";
+        }
+        catch (JSException)
+        {
+            _onlineMensaje = "No se pudo crear la sala.";
+        }
+        finally
+        {
+            _onlineOcupado = false;
+        }
+    }
+
+    private async Task UnirseSalaAsync()
+    {
+        if (_onlineOcupado || string.IsNullOrWhiteSpace(_codigoUnirse)) return;
+        _onlineOcupado = true;
+        _onlineMensaje = null;
+        try
+        {
+            var r = await JS.InvokeAsync<RespuestaSalaJs>("buscaminas.onlineJoin", _codigoUnirse.Trim(), NombreOnline("Invitado"), _playerId);
+            if (r.Ok)
+            {
+                EntrarEnSala(r);
+                _codigoUnirse = null;
+            }
+            else _onlineMensaje = r.Error ?? "No se pudo entrar a la sala.";
+        }
+        catch (JSException)
+        {
+            _onlineMensaje = "No se pudo conectar con el servidor.";
+        }
+        finally
+        {
+            _onlineOcupado = false;
+        }
+    }
+
+    private async Task AlTeclearCodigoAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await UnirseSalaAsync();
+    }
+
+    private async Task AlternarListoAsync()
+    {
+        if (!PuedeMarcarListo) return;
+        await JS.InvokeVoidAsync("buscaminas.onlineReady", !YoListo);
+    }
+
+    private async Task SalirSalaAsync()
+    {
+        LimpiarSala();
+        try { await JS.InvokeVoidAsync("buscaminas.onlineLeave"); }
+        catch (JSException) { }
+    }
+
+    private void LimpiarSala()
+    {
+        _sala = null;
+        _miSlot = 0;
+        _codigoSala = null;
+        _resultado = null;
+        _fotoRival = _fotoRivalDe = null;
+        _cuentaCts?.Cancel();
+        _cuentaAtras = null;
+    }
+
+    private async Task CopiarAsync(string? texto, string que)
+    {
+        if (string.IsNullOrEmpty(texto)) return;
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", texto);
+            _copiado = que;
+        }
+        catch (JSException)
+        {
+            _onlineMensaje = $"Cópialo a mano: {texto}";
+        }
+    }
+
+    private async Task ActualizarFotoRivalAsync()
+    {
+        var id = EnSala && RivalPresente && _codigoSala is not null ? SalasBuscaminas.PlayerIdDe(_codigoSala, 3 - _miSlot) : null;
+        if (id == _fotoRivalDe) return;
+        _fotoRivalDe = id;
+        _fotoRival = id is null ? null : (await RankingService.ObtenerPorIdAsync(id))?.FotoDataUrl;
+    }
+
+    private async Task IniciarCuentaAtrasAsync(int ms)
+    {
+        _cuentaCts?.Cancel();
+        var cts = _cuentaCts = new CancellationTokenSource();
+        try
+        {
+            for (var n = Math.Max(1, (int)Math.Ceiling(ms / 1000.0)); n >= 0 && !cts.IsCancellationRequested; n--)
+            {
+                _cuentaAtras = n;
+                await InvokeAsync(StateHasChanged);
+                await Task.Delay(n == 0 ? 600 : 1000, cts.Token);
+            }
+        }
+        catch (TaskCanceledException)
+        {
+        }
+        if (!cts.IsCancellationRequested)
+        {
+            _cuentaAtras = null;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    // ================================================================== textos y ayudas
+
+    private static int Escena(double progreso) => progreso >= 75 ? 3 : progreso >= 50 ? 2 : progreso >= 25 ? 1 : 0;
+
+    // Atardecer: el Otoño (75-100 %) en 8 tramos de 3,125 %, uno por color (igual que buscaminas.js)
+    private static string? EstiloEscena(double progreso)
+    {
+        if (progreso < 75) return null;
+        var idx = Math.Min(7, (int)Math.Floor((progreso - 75) / (25.0 / 8)));
+        return $"--scene: {ColoresOtono[idx]}";
+    }
+
+    private static string NombreEscena(int e) => e switch { 1 => "Bosque Lluvia", 2 => "Bosque Invierno", 3 => "Bosque Otoño", _ => "Bosque Verde" };
+    private static string IconoEscena(int e) => e switch { 1 => "rain", 2 => "snow", 3 => "leaf", _ => "sun" };
+    private static string NombreDificultad(string d) => d switch { "Facil" => "Fácil", "Dificil" => "Difícil", _ => "Normal" };
+    private static string DetalleDificultad(string d) => d switch { "Facil" => "9 × 9 • 10 minas", "Dificil" => "30 × 16 • 99 minas", _ => "16 × 16 • 40 minas" };
+
+    public static string FormatearTiempo(int ms)
+    {
+        var t = TimeSpan.FromMilliseconds(Math.Max(0, ms));
+        return $"{(int)t.TotalMinutes:00}:{t.Seconds:00}.{t.Milliseconds / 100}";
+    }
+
+    private static string Inicial(string? n) => string.IsNullOrWhiteSpace(n) ? "?" : n.Trim()[0].ToString().ToUpperInvariant();
+
+    private static string ProgresoDe(FinInfo f, int slot)
+    {
+        if (slot is < 1 or > 2) return "—";
+        var t = f.Tiempos.Length == 2 ? f.Tiempos[slot - 1] : null;
+        if (t is int ms) return $"despejado en {FormatearTiempo(ms)}";
+        var p = f.Progresos.Length == 2 ? f.Progresos[slot - 1] : 0;
+        return $"{p:0}%";
+    }
+
+    private string TextoMotivo(FinInfo f, bool gane) => (f.Motivo, gane) switch
+    {
+        ("despejo", true) => "¡Despejaste el tablero primero!",
+        ("despejo", false) => $"{NombreRival} despejó el tablero antes.",
+        ("mina", true) => $"{NombreRival} pisó una mina.",
+        ("mina", false) => "Pisaste una mina.",
+        ("abandono", true) => $"{NombreRival} abandonó la partida.",
+        ("abandono", false) => "Abandonaste la partida.",
+        ("recarga", true) => $"{NombreRival} recargó y perdió su tablero.",
+        ("recarga", false) => "Recargaste y no se pudo recuperar tu tablero.",
+        ("desconexion", true) => $"{NombreRival} se desconectó.",
+        _ => "Se perdió la conexión."
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        RankingService.BuscaminasActualizado -= AlActualizarRanking;
+        _cuentaCts?.Cancel();
+        if (_jsListo)
+        {
+            try { await JS.InvokeVoidAsync("buscaminas.dispose"); }
+            catch (JSDisconnectedException) { }
+            catch (InvalidOperationException) { }
+        }
+        _selfRef?.Dispose();
+    }
+}

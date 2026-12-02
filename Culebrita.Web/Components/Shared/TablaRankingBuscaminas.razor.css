@@ -1,0 +1,29 @@
+.bm-rank-tabs {
+    display: flex;
+    gap: 0.4rem;
+}
+
+.bm-rank-tabs .pill-btn {
+    padding: 0.4rem 0.7rem;
+    font-size: 0.7rem;
+}
+
+.bm-head,
+.bm-row {
+    grid-template-columns: 52px minmax(0, 1fr) 80px 110px;
+}
+
+@media (max-width: 720px) {
+    .bm-head,
+    .bm-row {
+        grid-template-columns: 40px minmax(0, 1fr) 58px 84px;
+    }
+
+    .bm-rank-tabs {
+        width: 100%;
+    }
+
+    .bm-rank-tabs .pill-btn {
+        flex: 1;
+    }
+}

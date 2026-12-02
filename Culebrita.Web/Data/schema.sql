@@ -51,3 +51,17 @@ CREATE TABLE IF NOT EXISTS cuentas_jugadores (
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_cuentas_jugadores_usuario
     ON cuentas_jugadores (lower(usuario));
+
+-- Buscaminas: mejor tiempo por jugador y dificultad
+CREATE TABLE IF NOT EXISTS buscaminas_ranking (
+    id TEXT NOT NULL,
+    dificultad VARCHAR(10) NOT NULL,
+    nombre VARCHAR(24) NOT NULL,
+    foto_data_url TEXT NULL,
+    mejor_tiempo_ms INTEGER NOT NULL,
+    fecha TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (id, dificultad)
+);
+
+CREATE INDEX IF NOT EXISTS idx_buscaminas_ranking_orden
+    ON buscaminas_ranking (dificultad, mejor_tiempo_ms ASC, fecha ASC);
