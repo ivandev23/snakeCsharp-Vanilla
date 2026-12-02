@@ -1,0 +1,198 @@
+@using System.Text.Json
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@if (Visible)
+{
+    <div class="skin-backdrop" @onclick="CerrarAsync">
+        <section class="skin-modal" role="dialog" aria-modal="true" aria-label="Personalizar culebra" @onclick:stopPropagation="true">
+            <header class="skin-header">
+                <div>
+                    <span class="skin-kicker">Tu culebra</span>
+                    <h2 class="skin-title">Personalizar</h2>
+                </div>
+                <button type="button" class="icon-btn" @onclick="CerrarAsync" aria-label="Cerrar">✕</button>
+            </header>
+
+            <div class="skin-preview-wrap">
+                <canvas class="skin-preview" @ref="_previewRef" aria-label="Vista previa de la culebra"></canvas>
+            </div>
+
+            <div class="skin-body">
+                <div class="skin-section">
+                    <span class="skin-label">Colores</span>
+                    <div class="skin-presets">
+                        @foreach (var (key, p) in _opciones?.Presets ?? [])
+                        {
+                            <button type="button" class="skin-swatch @(_skin.Preset == key ? "active" : "")" title="@p.Nombre" @onclick="() => ElegirPresetAsync(key)">
+                                <span class="swatch-dots">
+                                    <i style="background:@p.Head"></i><i style="background:@p.Body"></i><i style="background:@p.Tail"></i>
+                                </span>
+                                <span class="swatch-name">@p.Nombre</span>
+                            </button>
+                        }
+                    </div>
+                    <div class="skin-custom">
+                        <label>Cabeza <input type="color" value="@_skin.Head" @onchange='e => CambiarColorAsync("head", e.Value?.ToString())' /></label>
+                        <label>Cuerpo <input type="color" value="@_skin.Body" @onchange='e => CambiarColorAsync("body", e.Value?.ToString())' /></label>
+                        <label>Cola <input type="color" value="@_skin.Tail" @onchange='e => CambiarColorAsync("tail", e.Value?.ToString())' /></label>
+                    </div>
+                </div>
+
+                <div class="skin-section">
+                    <span class="skin-label">Patrón</span>
+                    <div class="skin-pills">
+                        @foreach (var (key, nombre) in Patrones)
+                        {
+                            <button type="button" class="skin-pill @(_skin.Pattern == key ? "active" : "")" @onclick='() => CambiarAsync("pattern", key)'>@nombre</button>
+                        }
+                    </div>
+                </div>
+
+                <div class="skin-section">
+                    <span class="skin-label">Ojos</span>
+                    <div class="skin-pills">
+                        @foreach (var (key, nombre) in Ojos)
+                        {
+                            <button type="button" class="skin-pill @(_skin.Eyes == key ? "active" : "")" @onclick='() => CambiarAsync("eyes", key)'>@nombre</button>
+                        }
+                    </div>
+                </div>
+
+                <div class="skin-section">
+                    <span class="skin-label">Accesorio</span>
+                    <div class="skin-pills">
+                        @foreach (var (key, nombre) in Accesorios)
+                        {
+                            <button type="button" class="skin-pill @(_skin.Accessory == key ? "active" : "")" @onclick='() => CambiarAsync("accessory", key)'>@nombre</button>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <footer class="skin-footer">
+                <button type="button" class="btn-secondary" @onclick="RestablecerAsync">Restablecer</button>
+                <button type="button" class="btn-primary" @onclick="GuardarAsync">Guardar</button>
+            </footer>
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Visible { get; set; }
+    [Parameter] public EventCallback OnCerrar { get; set; }
+
+    private static readonly JsonSerializerOptions JsonWeb = new(JsonSerializerDefaults.Web);
+    private static readonly (string, string)[] Patrones = [("liso", "Liso"), ("rayas", "Rayas"), ("puntos", "Puntos"), ("arcoiris", "Arcoíris")];
+    private static readonly (string, string)[] Ojos = [("clasicos", "Clásicos"), ("felices", "Felices ^^"), ("enojados", "Enojados"), ("kawaii", "Kawaii")];
+    private static readonly (string, string)[] Accesorios = [("ninguno", "Ninguno"), ("corona", "Corona"), ("mono", "Moño"), ("gorro", "Gorro"), ("lentes", "Lentes")];
+
+    private ElementReference _previewRef;
+    private Skin _skin = new();
+    private Skin _guardada = new();
+    private Opciones? _opciones;
+    private bool _abierto;
+
+    public sealed class Skin
+    {
+        public string Preset { get; set; } = "esmeralda";
+        public string Head { get; set; } = "#34d399";
+        public string Body { get; set; } = "#10b981";
+        public string Tail { get; set; } = "#047857";
+        public string Pattern { get; set; } = "liso";
+        public string Eyes { get; set; } = "clasicos";
+        public string Accessory { get; set; } = "ninguno";
+        public Skin Copia() => (Skin)MemberwiseClone();
+    }
+
+    public sealed class Preset
+    {
+        public string Nombre { get; set; } = "";
+        public string Head { get; set; } = "";
+        public string Body { get; set; } = "";
+        public string Tail { get; set; } = "";
+    }
+
+    public sealed class Opciones
+    {
+        public Dictionary<string, Preset> Presets { get; set; } = [];
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Visible && !_abierto)
+        {
+            _abierto = true;
+            _opciones ??= JsonSerializer.Deserialize<Opciones>(await JS.InvokeAsync<string>("snakeGame.skinOptions"), JsonWeb);
+            _guardada = JsonSerializer.Deserialize<Skin>(await JS.InvokeAsync<string>("snakeGame.getSkin"), JsonWeb) ?? new();
+            _skin = _guardada.Copia();
+            await JS.InvokeVoidAsync("snakeSkin.preview", _previewRef, JsonSerializer.Serialize(_skin, JsonWeb));
+            StateHasChanged();
+        }
+        else if (!Visible && _abierto)
+        {
+            _abierto = false;
+            await JS.InvokeVoidAsync("snakeSkin.stop");
+        }
+    }
+
+    private Task ActualizarPreviewAsync() =>
+        JS.InvokeVoidAsync("snakeSkin.update", JsonSerializer.Serialize(_skin, JsonWeb)).AsTask();
+
+    private async Task ElegirPresetAsync(string key)
+    {
+        if (_opciones?.Presets.TryGetValue(key, out var p) != true) return;
+        _skin.Preset = key;
+        _skin.Head = p!.Head;
+        _skin.Body = p.Body;
+        _skin.Tail = p.Tail;
+        await ActualizarPreviewAsync();
+    }
+
+    private async Task CambiarColorAsync(string parte, string? valor)
+    {
+        if (string.IsNullOrWhiteSpace(valor)) return;
+        switch (parte)
+        {
+            case "head": _skin.Head = valor; break;
+            case "body": _skin.Body = valor; break;
+            case "tail": _skin.Tail = valor; break;
+        }
+        _skin.Preset = "custom";
+        await ActualizarPreviewAsync();
+    }
+
+    private async Task CambiarAsync(string campo, string valor)
+    {
+        switch (campo)
+        {
+            case "pattern": _skin.Pattern = valor; break;
+            case "eyes": _skin.Eyes = valor; break;
+            case "accessory": _skin.Accessory = valor; break;
+        }
+        await ActualizarPreviewAsync();
+    }
+
+    private async Task RestablecerAsync()
+    {
+        _skin = new Skin();
+        await ActualizarPreviewAsync();
+    }
+
+    private async Task GuardarAsync()
+    {
+        var json = await JS.InvokeAsync<string>("snakeGame.setSkin", JsonSerializer.Serialize(_skin, JsonWeb));
+        _guardada = JsonSerializer.Deserialize<Skin>(json, JsonWeb) ?? _skin;
+        await OnCerrar.InvokeAsync();
+    }
+
+    private Task CerrarAsync() => OnCerrar.InvokeAsync(); // sin guardar: se descartan los cambios
+
+    public async ValueTask DisposeAsync()
+    {
+        if (!_abierto) return;
+        try { await JS.InvokeVoidAsync("snakeSkin.stop"); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+}

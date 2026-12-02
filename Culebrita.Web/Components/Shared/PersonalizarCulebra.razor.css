@@ -1,0 +1,197 @@
+.skin-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 3000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(3, 6, 12, 0.72);
+    animation: skinFade 0.18s ease-out both;
+}
+
+.skin-modal {
+    width: min(520px, 100%);
+    max-height: calc(100dvh - 32px);
+    display: flex;
+    flex-direction: column;
+    border-radius: 6px;
+    border: 3px solid var(--pixel-border-strong);
+    background: var(--bg-card-solid, #0f172a);
+    background-color: var(--bg-page);
+    box-shadow: 6px 6px 0 var(--pixel-shadow), inset 0 2px 0 var(--pixel-bevel);
+    color: var(--text-primary);
+    overflow: hidden;
+    animation: skinPop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.skin-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.9rem 1rem 0.6rem;
+    border-bottom: 2px solid var(--pixel-border);
+}
+
+.skin-kicker {
+    font-family: "Silkscreen", monospace;
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent-strong);
+}
+
+.skin-title {
+    margin: 0;
+    font-family: "Press Start 2P", monospace;
+    font-size: 1rem;
+}
+
+.skin-preview-wrap {
+    padding: 0.75rem 1rem 0;
+}
+
+.skin-preview {
+    display: block;
+    width: 100%;
+    height: 110px;
+    border-radius: 4px;
+    border: 2px solid var(--pixel-border-strong);
+    background: url("escenarios/bosque-verde.png") center / cover;
+    image-rendering: pixelated;
+}
+
+.skin-body {
+    padding: 0.75rem 1rem;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.skin-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.skin-label {
+    font-family: "Silkscreen", monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-secondary);
+}
+
+.skin-presets {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.4rem;
+}
+
+.skin-swatch,
+.skin-pill {
+    padding: 0.45rem 0.4rem;
+    border-radius: 4px;
+    border: 2px solid var(--pixel-border-strong);
+    background: var(--bg-card-subtle);
+    color: var(--text-primary);
+    font-family: "Silkscreen", monospace;
+    font-size: 0.66rem;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 3px 0 var(--pixel-shadow), inset 0 2px 0 var(--pixel-bevel);
+    transition: transform 0.08s steps(2), box-shadow 0.08s steps(2), border-color 0.15s ease, background 0.15s ease;
+}
+
+.skin-swatch {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.swatch-dots {
+    display: flex;
+    gap: 2px;
+}
+
+.swatch-dots i {
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+    box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55);
+}
+
+.skin-swatch.active,
+.skin-pill.active {
+    border-color: var(--accent-strong);
+    background: rgba(16, 185, 129, 0.2);
+    color: var(--accent-strong);
+}
+
+.skin-swatch:active,
+.skin-pill:active {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 var(--pixel-shadow);
+}
+
+.skin-custom {
+    display: flex;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+}
+
+.skin-custom label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+}
+
+.skin-custom input[type="color"] {
+    width: 34px;
+    height: 26px;
+    padding: 0;
+    border: 2px solid var(--pixel-border-strong);
+    border-radius: 4px;
+    background: none;
+    cursor: pointer;
+}
+
+.skin-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.skin-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem 0.9rem;
+    border-top: 2px solid var(--pixel-border);
+}
+
+@keyframes skinFade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes skinPop {
+    from { opacity: 0; transform: translateY(14px) scale(0.97); }
+    to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 480px) {
+    .skin-presets {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .skin-preview {
+        height: 90px;
+    }
+}
