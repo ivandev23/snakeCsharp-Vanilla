@@ -2,6 +2,37 @@
 // Cambia según la superficie (grass | clay | hard) y el clima (day | sunset | lluvia).
 // Se dibuja a baja resolución (180 px de alto) y el CSS lo escala con image-rendering: pixelated.
 (() => {
+    // =====================================================================
+    //  ATARDECER DE 8 COLORES ("Tarde Otoño" del tenis)
+    //  Cada color dura SUNSET_SEG_MS; el último 25 % del tramo se funde con el siguiente.
+    //  Lo usan el fondo de pantalla completa y la cancha (tennisGame.js).
+    // =====================================================================
+    const SUNSET_COLORS = ["#D9AE35", "#36C5D9", "#8B55B5", "#E98A32", "#54A85B", "#F2D447", "#4169D8", "#E98ACB"]
+        .map(h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
+    const SUNSET_SEG_MS = 15000;
+
+    const mixRgb = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    const rgba = (c, a = 1) => `rgba(${Math.round(c[0])}, ${Math.round(c[1])}, ${Math.round(c[2])}, ${a})`;
+    const WHITE = [255, 255, 255];
+    const BLACK = [0, 0, 0];
+
+    function sunsetColor(ms) {
+        const pos = (ms / SUNSET_SEG_MS) % SUNSET_COLORS.length;
+        const i = Math.floor(pos);
+        const frac = pos - i;
+        const blend = frac < 0.75 ? 0 : (frac - 0.75) / 0.25;
+        const k = blend * blend * (3 - 2 * blend); // suave
+        return mixRgb(SUNSET_COLORS[i], SUNSET_COLORS[(i + 1) % SUNSET_COLORS.length], k);
+    }
+
+    window.tennisSunset = {
+        color: sunsetColor,
+        mix: mixRgb,
+        rgba,
+        light: (c, t) => mixRgb(c, WHITE, t),
+        dark: (c, t) => mixRgb(c, BLACK, t)
+    };
+
     const H = 180;
 
     const SKY = {
@@ -223,7 +254,7 @@
             return { x: rnd() * (W + 40) - 20, y: anywhere ? rnd() * H : -10, vx: -25, vy: 190 + rnd() * 90, len: 4 + rnd() * 5 };
         }
         if (tod === "sunset") {
-            return { x: rnd() * W, y: anywhere ? rnd() * H : -6, vx: -8 - rnd() * 10, vy: 12 + rnd() * 14, ph: rnd() * 6, col: FOLIAGE.sunset[Math.floor(rnd() * 4)] };
+            return { x: rnd() * W, y: anywhere ? rnd() * H : -6, vx: -8 - rnd() * 10, vy: 12 + rnd() * 14, ph: rnd() * 6, shade: rnd() * 0.6 - 0.3 };
         }
         return { x: rnd() * W, y: anywhere ? rnd() * H : H + 4, vx: 2 - rnd() * 4, vy: -4 - rnd() * 6, ph: rnd() * 6 };
     }
@@ -265,14 +296,16 @@
             disc(ctx, W * 0.24, 24, 9, "#fff1a6");
             disc(ctx, W * 0.24 - 2, 22, 5, "#fffbe0");
         } else if (tod === "sunset") {
-            disc(ctx, W * 0.72, H * 0.5, 20, "rgba(251, 191, 36, 0.35)");
-            disc(ctx, W * 0.72, H * 0.5, 15, "#fb923c");
-            disc(ctx, W * 0.72, H * 0.5 - 2, 11, "#fdba74");
+            const sc = sunsetColor(now);
+            discSoft(ctx, W * 0.72, H * 0.5, 20, rgba(mixRgb(sc, WHITE, 0.3), 0.35));
+            discSoft(ctx, W * 0.72, H * 0.5, 15, rgba(sc));
+            discSoft(ctx, W * 0.72, H * 0.5 - 2, 11, rgba(mixRgb(sc, WHITE, 0.4)));
         }
 
         // Nubes
-        const cTop = tod === "day" ? "#ffffff" : tod === "sunset" ? "#fca5a5" : "#64748b";
-        const cShade = tod === "day" ? "#cfe9ff" : tod === "sunset" ? "#9d4b6b" : "#3b4a5e";
+        const sunC = tod === "sunset" ? sunsetColor(now) : null;
+        const cTop = tod === "day" ? "#ffffff" : tod === "sunset" ? rgba(mixRgb(sunC, WHITE, 0.55)) : "#64748b";
+        const cShade = tod === "day" ? "#cfe9ff" : tod === "sunset" ? rgba(mixRgb(sunC, BLACK, 0.35)) : "#3b4a5e";
         for (const cl of clouds) {
             cl.x += cl.v * dt;
             if (cl.x - 20 * cl.s > W) cl.x = -20 * cl.s;
@@ -309,7 +342,7 @@
                 }
             } else if (tod === "sunset") {
                 p.ph += dt * 3;
-                ctx.fillStyle = p.col;
+                ctx.fillStyle = rgba(p.shade >= 0 ? mixRgb(sunC, WHITE, p.shade) : mixRgb(sunC, BLACK, -p.shade));
                 const sx = p.x + Math.sin(p.ph) * 3;
                 ctx.save();
                 ctx.translate(sx, p.y);
@@ -339,6 +372,17 @@
                 ctx.fillRect(0, 0, W, H);
                 flash = Math.max(0, flash - dt);
             }
+        }
+
+        if (tod === "sunset") {
+            ctx.save();
+            ctx.globalCompositeOperation = "color";
+            ctx.fillStyle = rgba(sunC, 0.6);
+            ctx.fillRect(0, 0, W, H * 0.56);
+            ctx.globalCompositeOperation = "soft-light";
+            ctx.fillStyle = rgba(sunC, 0.45);
+            ctx.fillRect(0, 0, W, H);
+            ctx.restore();
         }
 
         // Viñeta suave para que el centro destaque
