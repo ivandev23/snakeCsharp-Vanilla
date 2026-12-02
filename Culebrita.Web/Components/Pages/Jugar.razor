@@ -43,7 +43,7 @@
                 <span class="arena-vs" aria-hidden="true">VS</span>
 
                 <div class="arena-player me">
-                    <div class="board-stage scene-@Escena(_puntos) @ObtenerClaseTamanoTablero()" @ref="_boardWrapperRef">
+                    <div class="board-stage scene-@Escena(_puntos) @ObtenerClaseTamanoTablero()" style="@EstiloEscena(_puntos)" @ref="_boardWrapperRef">
                         <img class="board-bg-image" src="@Assets["escenarios/bosque-verde.svg"]" alt="" aria-hidden="true" />
                         <img class="board-bg-storm @(_puntos >= 20 ? "visible" : "")" src="@Assets["escenarios/bosque-lluvia.svg"]" alt="" aria-hidden="true" />
                         <img class="board-bg-winter @(_puntos >= 45 ? "visible" : "")" src="@Assets["escenarios/bosque-invierno.svg"]" alt="" aria-hidden="true" />
@@ -169,7 +169,7 @@
                         }
                     </div>
 
-                    <div class="arena-card scene-@Escena(_puntos)">
+                    <div class="arena-card scene-@Escena(_puntos)" style="@EstiloEscena(_puntos)">
                         <div class="card-avatar-wrap">
                             @if (!string.IsNullOrWhiteSpace(_jugadorActual?.FotoDataUrl))
                             {
@@ -203,7 +203,7 @@
                 </div>
 
                 <div class="arena-player rival">
-                    <div class="board-stage rival-stage scene-@Escena(PuntosRival)" @ref="_rivalWrapperRef">
+                    <div class="board-stage rival-stage scene-@Escena(PuntosRival)" style="@EstiloEscena(PuntosRival)" @ref="_rivalWrapperRef">
                         <img class="board-bg-image" src="@Assets["escenarios/bosque-verde.svg"]" alt="" aria-hidden="true" />
                         <img class="board-bg-storm @(PuntosRival >= 20 ? "visible" : "")" src="@Assets["escenarios/bosque-lluvia.svg"]" alt="" aria-hidden="true" />
                         <img class="board-bg-winter @(PuntosRival >= 45 ? "visible" : "")" src="@Assets["escenarios/bosque-invierno.svg"]" alt="" aria-hidden="true" />
@@ -226,7 +226,7 @@
                         }
                     </div>
 
-                    <div class="arena-card scene-@Escena(PuntosRival)">
+                    <div class="arena-card scene-@Escena(PuntosRival)" style="@EstiloEscena(PuntosRival)">
                         <div class="card-avatar-wrap">
                             @if (!string.IsNullOrWhiteSpace(_fotoRival))
                             {
@@ -557,6 +557,13 @@
     private sealed record EscenarioInfo(string Nombre, string Archivo);
 
     private static int Escena(int puntos) => puntos >= 60 ? 3 : puntos >= 45 ? 2 : puntos >= 20 ? 1 : 0;
+
+    // Atardecer del Bosque Otoño: 8 colores, un tramo cada 5 puntos desde el 60 (60-99), y vuelve a empezar.
+    // Mismos valores que snakeCanvas.js (OTONO_INICIO / OTONO_TRAMO / OTONO_COLORES).
+    private static readonly string[] ColoresOtono = ["#D9AE35", "#36C5D9", "#8B55B5", "#E98A32", "#54A85B", "#F2D447", "#4169D8", "#E98ACB"];
+
+    private static string? EstiloEscena(int puntos) =>
+        puntos >= 60 ? $"--scene: {ColoresOtono[(puntos - 60) / 5 % ColoresOtono.Length]}" : null;
 
     private static string IconoEscena(int escena) => escena switch
     {

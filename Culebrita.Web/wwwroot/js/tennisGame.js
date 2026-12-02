@@ -1981,10 +1981,17 @@
         const isSunset = config.timeOfDay === "sunset";
         const isRain = config.timeOfDay === "lluvia";
         const now = performance.now();
+        const ts = window.tennisSunset;
+        const sunC = isSunset && ts ? ts.color(now) : null; // atardecer de 8 colores
 
         // 1. Cielo abierto detrás del estadio (Día azul soleado o Tarde de Otoño)
         const sky = ctx.createLinearGradient(0, 0, 0, 26);
-        if (isSunset) {
+        if (isSunset && sunC) {
+            sky.addColorStop(0, ts.rgba(ts.mix(sunC, [20, 8, 40], 0.75)));
+            sky.addColorStop(0.48, ts.rgba(ts.mix(sunC, [60, 15, 50], 0.4)));
+            sky.addColorStop(0.82, ts.rgba(sunC));
+            sky.addColorStop(1, ts.rgba(ts.light(sunC, 0.45)));
+        } else if (isSunset) {
             sky.addColorStop(0, "#3b1745");
             sky.addColorStop(0.48, "#9c2d48");
             sky.addColorStop(0.82, "#e36c39");
@@ -2005,7 +2012,7 @@
         if (!isRain) {
             const sunX = isSunset ? 258 : 54;
         const sunY = isSunset ? 13 : 10;
-        ctx.fillStyle = isSunset ? "rgba(253, 224, 71, 0.36)" : "rgba(254, 240, 138, 0.34)";
+        ctx.fillStyle = sunC ? ts.rgba(ts.light(sunC, 0.45), 0.4) : isSunset ? "rgba(253, 224, 71, 0.36)" : "rgba(254, 240, 138, 0.34)";
         ctx.beginPath();
         ctx.arc(sunX, sunY, isSunset ? 13 : 11, 0, Math.PI * 2);
         ctx.fill();
@@ -2020,8 +2027,8 @@
         }
 
         // Nubes pixel-art desplazándose suavemente por el cielo
-        const cloudTop = isSunset ? "#fed7aa" : "#ffffff";
-        const cloudShade = isSunset ? "#fb923c" : "#dbeafe";
+        const cloudTop = sunC ? ts.rgba(ts.light(sunC, 0.6)) : isSunset ? "#fed7aa" : "#ffffff";
+        const cloudShade = sunC ? ts.rgba(sunC) : isSunset ? "#fb923c" : "#dbeafe";
         const cloudConfigs = [
             { base: 20, y: 8, speed: 0.0045, scale: 1.1 },
             { base: 112, y: 12, speed: 0.0032, scale: 0.9 },
@@ -2483,8 +2490,13 @@
     function drawSunsetShader() {
         if (config.timeOfDay !== "sunset") return;
         const now = performance.now();
+        const ts = window.tennisSunset;
+        const sunC = ts ? ts.color(now) : [233, 138, 50];
+        const tint = (a) => (ts ? ts.rgba(sunC, a) : `rgba(245, 130, 50, ${a})`);
+        const leafTones = ts ? [ts.rgba(ts.light(sunC, 0.3)), ts.rgba(sunC), ts.rgba(ts.dark(sunC, 0.3))] : null;
 
-        // 1. Hojas de otoño cayendo y flotando suavemente
+        // 1. Hojas de otoño cayendo y flotando suavemente (con los tonos del color actual)
+        let leafIdx = 0;
         for (const lf of autumnLeaves) {
             const lx = Math.round(lf.x);
             const ly = Math.round(lf.y);
@@ -2492,27 +2504,27 @@
             ctx.fillRect(lx - 1, ly + 4, 2, 1);
             ctx.fillStyle = "#171322";
             ctx.fillRect(lx - 1, ly - 1, 3, 3);
-            ctx.fillStyle = lf.color;
+            ctx.fillStyle = leafTones ? leafTones[leafIdx++ % 3] : lf.color;
             ctx.fillRect(lx - 1, ly, 2, 2);
             ctx.fillRect(lx, ly - 1, 1, 2);
         }
 
         // 2. Baño de color cálido otoñal
         ctx.save();
-        ctx.fillStyle = "rgba(245, 130, 50, 0.15)";
+        ctx.fillStyle = tint(0.16);
         ctx.fillRect(0, 0, W, H);
 
         // 3. Shader aditivo de resplandor solar y rayos diagonales (Komorebi de tarde)
         ctx.globalCompositeOperation = "lighter";
         const sunGlow = ctx.createRadialGradient(258, 13, 4, 258, 13, 220);
-        sunGlow.addColorStop(0, "rgba(255, 232, 140, 0.36)");
-        sunGlow.addColorStop(0.45, "rgba(251, 168, 72, 0.16)");
-        sunGlow.addColorStop(1, "rgba(251, 146, 60, 0)");
+        sunGlow.addColorStop(0, ts ? ts.rgba(ts.light(sunC, 0.5), 0.36) : "rgba(255, 232, 140, 0.36)");
+        sunGlow.addColorStop(0.45, tint(0.16));
+        sunGlow.addColorStop(1, tint(0));
         ctx.fillStyle = sunGlow;
         ctx.fillRect(0, 0, W, H);
 
         const rayPulse = 0.065 + Math.sin(now * 0.0018) * 0.02;
-        ctx.fillStyle = `rgba(255, 214, 120, ${rayPulse})`;
+        ctx.fillStyle = ts ? ts.rgba(ts.light(sunC, 0.45), rayPulse) : `rgba(255, 214, 120, ${rayPulse})`;
         ctx.beginPath();
         ctx.moveTo(220, 0);
         ctx.lineTo(275, 0);

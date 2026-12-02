@@ -808,7 +808,17 @@
     //  2 Bosque Invierno: nieve + aurora          · 3 Bosque Otoño: hojas cayendo + rayos cálidos
     // =====================================================================
     const sceneOf = (points) => (points >= 60 ? 3 : points >= 45 ? 2 : points >= 20 ? 1 : 0);
-    const LEAF_COLORS = ["#f97316", "#ea580c", "#facc15", "#dc2626", "#fb923c"];
+
+    // Atardecer del Bosque Otoño en 8 colores: empieza a los 60 puntos y dura 40 (hasta el 100),
+    // dividido en 8 tramos de 5 puntos (uno por color). Pasado el 100 el ciclo vuelve a empezar.
+    const OTONO_INICIO = 60;
+    const OTONO_TRAMO = 5;
+    const OTONO_COLORES = ["#D9AE35", "#36C5D9", "#8B55B5", "#E98A32", "#54A85B", "#F2D447", "#4169D8", "#E98ACB"]
+        .map(h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
+    const otonoColor = (points) =>
+        OTONO_COLORES[Math.floor(Math.max(0, points - OTONO_INICIO) / OTONO_TRAMO) % OTONO_COLORES.length];
+    const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    const rgbaOf = (c, a) => `rgba(${Math.round(c[0])}, ${Math.round(c[1])}, ${Math.round(c[2])}, ${a})`;
 
     function makeWeather(density = 1) {
         return { scene: -1, parts: [], last: 0, flash: 0, nextFlash: 5 + Math.random() * 6, density };
@@ -819,7 +829,7 @@
         switch (scene) {
             case 1: return { x: r() * 1.3, y: fresh ? r() : -0.1 - r() * 0.2, v: 1.05 + r() * 0.6, len: 0.025 + r() * 0.03, a: 0.25 + r() * 0.3 };
             case 2: return { x: r(), y: fresh ? r() : -0.05, v: 0.05 + r() * 0.09, s: 0.6 + r() * 1.6, ph: r() * 6.28, a: 0.55 + r() * 0.4 };
-            case 3: return { x: r() * 1.2, y: fresh ? r() : -0.06, v: 0.07 + r() * 0.08, s: 0.8 + r() * 0.8, ph: r() * 6.28, rot: r() * 6.28, vr: (r() - 0.5) * 3, c: LEAF_COLORS[Math.floor(r() * LEAF_COLORS.length)] };
+            case 3: return { x: r() * 1.2, y: fresh ? r() : -0.06, v: 0.07 + r() * 0.08, s: 0.8 + r() * 0.8, ph: r() * 6.28, rot: r() * 6.28, vr: (r() - 0.5) * 3, shade: r() * 0.7 - 0.35 };
             default: return { x: r(), y: fresh ? r() : 1.05, v: 0.02 + r() * 0.035, s: 0.6 + r() * 1.2, ph: r() * 6.28 };
         }
     }
@@ -831,21 +841,32 @@
     }
 
     // Dibuja el clima sobre un canvas de w×h píxeles CSS (ya con su transformación de DPR)
-    function drawWeather(c, width, height, w, scene, now) {
+    function drawWeather(c, width, height, w, scene, now, points = 0) {
         const dt = w.last ? Math.min(0.05, Math.max(0, (now - w.last) / 1000)) : 0;
         w.last = now;
         if (scene !== w.scene) resetWeather(w, scene);
         const unit = Math.min(width, height) / 400; // tamaño relativo de las partículas
         const t = now / 1000;
 
+        // Color del atardecer: se acerca suavemente al del tramo actual (≈1 s de transición)
+        if (scene === 3) {
+            const target = otonoColor(points);
+            w.sun = w.sun ? mix3(w.sun, target, 1 - Math.exp(-dt / 0.35)) : target.slice();
+        }
+
         c.save();
+        if (scene === 3) {
+            // Tinte del atardecer sobre todo el tablero
+            c.fillStyle = rgbaOf(w.sun, 0.14);
+            c.fillRect(0, 0, width, height);
+        }
         if (scene === 0 || scene === 3) {
             // Rayos de luz diagonales que respiran despacio
             const warm = scene === 3;
             for (let i = 0; i < 2; i++) {
                 const a = (warm ? 0.07 : 0.06) + Math.sin(t * 0.6 + i * 2.1) * 0.03;
                 const x0 = width * (0.18 + i * 0.38) + Math.sin(t * 0.25 + i) * width * 0.04;
-                c.fillStyle = warm ? `rgba(253, 186, 116, ${a.toFixed(3)})` : `rgba(255, 249, 196, ${a.toFixed(3)})`;
+                c.fillStyle = warm ? rgbaOf(mix3(w.sun, [255, 255, 255], 0.35), (a * 1.3).toFixed(3)) : `rgba(255, 249, 196, ${a.toFixed(3)})`;
                 c.beginPath();
                 c.moveTo(x0, 0);
                 c.lineTo(x0 + width * 0.12, 0);
@@ -897,7 +918,7 @@
                 c.save();
                 c.translate((p.x + Math.sin(p.ph) * 0.02) * width, p.y * height);
                 c.rotate(p.rot);
-                c.fillStyle = p.c;
+                c.fillStyle = rgbaOf(p.shade >= 0 ? mix3(w.sun, [255, 255, 255], p.shade) : mix3(w.sun, [0, 0, 0], -p.shade), 1);
                 c.beginPath();
                 c.moveTo(0, -s);
                 c.quadraticCurveTo(s * 0.9, 0, 0, s);
@@ -1013,7 +1034,8 @@
             drawSnake(currentSnapshot, cell, t);
             ctx.restore();
             updateAndDrawParticles();
-            drawWeather(ctx, boardSize, boardSize, weatherMe, sceneOf(engine.enabled ? engine.points : 0), now);
+            const myPoints = engine.enabled ? engine.points : 0;
+            drawWeather(ctx, boardSize, boardSize, weatherMe, sceneOf(myPoints), now, myPoints);
         }
 
         if (online.rival.canvas) drawRival(now);
@@ -1021,7 +1043,7 @@
         if (arenaFxCtx && arenaIsFs()) {
             const w = arenaFxCanvas.width, h = arenaFxCanvas.height;
             arenaFxCtx.clearRect(0, 0, w, h);
-            drawWeather(arenaFxCtx, w, h, weatherArena, sceneOf(engine.points), now);
+            drawWeather(arenaFxCtx, w, h, weatherArena, sceneOf(engine.points), now, engine.points);
         }
 
         rafId = requestAnimationFrame(renderFrame);
@@ -1510,7 +1532,7 @@
         drawSnake(snap, cell, t, r.ctx, RIVAL_PALETTE);
         r.ctx.restore();
         updateAndDrawParticles(r.ctx, r.particles);
-        drawWeather(r.ctx, size, size, weatherRival, sceneOf(snap.points || 0), now);
+        drawWeather(r.ctx, size, size, weatherRival, sceneOf(snap.points || 0), now, snap.points || 0);
     }
 
     // ---------- Pantalla completa (botón [data-snake-fs] o tecla F) ----------
