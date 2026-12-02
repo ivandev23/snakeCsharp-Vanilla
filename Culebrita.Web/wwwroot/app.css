@@ -2663,3 +2663,95 @@ html.tennis-fs-lock .bm-main {
 .bm-hero-bg {
     image-rendering: pixelated;
 }
+
+/* ---------------------------------------------------------------- Scrollbar pixel art
+   Riel oscuro con borde y "pulgar" verde con bisel, como los botones de la página.
+   Chrome/Edge/Safari usan ::-webkit-scrollbar; Firefox, scrollbar-color (solo ahí, porque en
+   Chrome scrollbar-color anula los estilos ::-webkit-scrollbar). */
+:root {
+    --sb-track: #0b1120;
+    --sb-track-line: #1e293b;
+    --sb-thumb: #10b981;
+    --sb-thumb-hover: #34d399;
+    --sb-thumb-light: #6ee7b7;
+    --sb-thumb-dark: #047857;
+    --sb-border: #03060c;
+}
+
+[data-theme="light"] {
+    --sb-track: #dbe4ee;
+    --sb-track-line: #c3cfdc;
+    --sb-thumb: #10b981;
+    --sb-thumb-hover: #059669;
+    --sb-thumb-light: #6ee7b7;
+    --sb-thumb-dark: #065f46;
+    --sb-border: #0f172a;
+}
+
+::-webkit-scrollbar {
+    width: 14px;
+    height: 14px;
+}
+
+::-webkit-scrollbar-track {
+    background-color: var(--sb-track);
+    /* rayitas horizontales tipo scanline */
+    background-image: repeating-linear-gradient(0deg, transparent 0 3px, var(--sb-track-line) 3px 4px);
+    border-left: 2px solid var(--sb-border);
+}
+
+::-webkit-scrollbar-track:horizontal {
+    background-image: repeating-linear-gradient(90deg, transparent 0 3px, var(--sb-track-line) 3px 4px);
+    border-left: 0;
+    border-top: 2px solid var(--sb-border);
+}
+
+::-webkit-scrollbar-thumb {
+    background-color: var(--sb-thumb);
+    border: 2px solid var(--sb-border);
+    border-radius: 2px;
+    /* bisel pixel: luz arriba-izquierda, sombra abajo-derecha */
+    box-shadow:
+        inset 2px 2px 0 var(--sb-thumb-light),
+        inset -2px -2px 0 var(--sb-thumb-dark);
+    min-height: 40px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background-color: var(--sb-thumb-hover);
+}
+
+::-webkit-scrollbar-thumb:active {
+    background-color: var(--sb-thumb-dark);
+    box-shadow:
+        inset 2px 2px 0 var(--sb-thumb-dark),
+        inset -2px -2px 0 var(--sb-thumb);
+}
+
+::-webkit-scrollbar-corner {
+    background: var(--sb-track);
+}
+
+/* Contenedores con scroll interno (rankings, paneles): barra más fina */
+.ranking-scroll::-webkit-scrollbar,
+.modal-card ::-webkit-scrollbar,
+.modal-card::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+.ranking-scroll::-webkit-scrollbar-thumb,
+.modal-card::-webkit-scrollbar-thumb {
+    box-shadow: inset 1px 1px 0 var(--sb-thumb-light), inset -1px -1px 0 var(--sb-thumb-dark);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+    html {
+        scrollbar-color: var(--sb-thumb) var(--sb-track);
+        scrollbar-width: auto;
+    }
+
+    .ranking-scroll {
+        scrollbar-width: thin;
+    }
+}
