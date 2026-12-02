@@ -36,183 +36,159 @@
         }
     };
 
-    // Generador de torso/cabeza pixel-art anime chibi (pre-rasterizados a 64x68 px; las piernas se animan aparte en Canvas2D)
-    function buildAnimeGirlUpper(cfg) {
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 86">
-          <g>
-            <!-- Pantaloneta deportiva blanca -->
-            <g stroke="#171322" stroke-width="2.2" stroke-linejoin="round">
-              <path d="M 27 72 L 53 72 L 56 83 L 42 83 L 40 78 L 38 83 L 24 83 Z" fill="#f8fafc"/>
-              <path d="M 26 80 L 38 80 M 42 80 L 54 80" stroke="#cbd5e1" stroke-width="1.5"/>
-            </g>
-            <!-- Camisa deportiva de tenis (azul o roja con cuello y franjas blancas) -->
-            <g stroke="#171322" stroke-width="2.2" stroke-linejoin="round">
-              <path d="M 26 57 L 19 65 L 24 68 L 28 63 L 28 73 L 52 73 L 52 63 L 56 68 L 61 65 L 54 57 Z" fill="${cfg.shirt}"/>
-              <path d="M 28 64 C 35 67, 45 67, 52 64 L 52 72 L 28 72 Z" fill="${cfg.shirtDark}" opacity="0.45" stroke="none"/>
-              <!-- Brazos -->
-              <path d="M 20 66 C 17 70, 17 74, 20 75 C 23 75, 24 71, 24 68 Z" fill="#ffe4da"/>
-              <path d="M 60 66 C 63 70, 63 74, 60 75 C 57 75, 56 71, 56 68 Z" fill="#ffe4da"/>
-              <!-- Cuello deportivo V y rayitas blancas -->
-              ${cfg.backView
-                ? `<path d="M 33 56 Q 40 60, 47 56" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
-                   <path d="M 21 63 L 25 58 M 59 63 L 55 58" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/>`
-                : `<path d="M 33 56 L 40 64 L 47 56" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
-                   <path d="M 21 63 L 25 58 M 59 63 L 55 58" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/>`
-              }
-            </g>
-            <!-- Cabeza y cabello corto anime bob -->
-            <g>
-              ${cfg.backView
-                ? `<!-- Vista trasera de espaldas mirando hacia la cancha -->
-                   <rect x="36" y="51" width="8" height="7" fill="#ffe4da" stroke="#171322" stroke-width="1.8"/>
-                   <path d="M 19 36 C 17 48, 20 56, 26 57 L 31 53 L 35 58 L 40 54 L 45 58 L 49 53 L 54 57 C 60 56, 63 48, 61 36 C 61 17, 52 10, 40 10 C 28 10, 19 17, 19 36 Z"
-                         fill="${cfg.hair}" stroke="#171322" stroke-width="2.4" stroke-linejoin="round"/>
-                   <path d="M 26 24 Q 40 18, 54 24" fill="none" stroke="${cfg.hairShine}" stroke-width="2.8" stroke-linecap="round" opacity="0.82"/>
-                   <path d="M 29 42 C 33 49, 36 52, 38 54 M 51 42 C 47 49, 44 52, 42 54" fill="none" stroke="${cfg.hairShine}" stroke-width="1.3" stroke-linecap="round" opacity="0.45"/>
-                   <rect x="21" y="21" width="38" height="4.2" rx="2" fill="${cfg.band}" stroke="#171322" stroke-width="1.5"/>
-                   <circle cx="52" cy="25" r="2.8" fill="${cfg.clip}" stroke="#171322" stroke-width="1.3"/>`
-                : `<!-- Cabello trasero corto bob -->
-                   <path d="M 19 36 C 17 49, 20 58, 28 60 L 52 60 C 60 58, 63 49, 61 36 C 61 17, 52 10, 40 10 C 28 10, 19 17, 19 36 Z"
-                         fill="${cfg.hair}" stroke="#171322" stroke-width="2.4" stroke-linejoin="round"/>
-                   <!-- Cuello -->
-                   <rect x="36" y="52" width="8" height="7" fill="#ffe4da" stroke="#171322" stroke-width="1.8"/>
-                   <!-- Rostro anime bonito -->
-                   <path d="M 23 34 C 23 47, 30 55, 40 57 C 50 55, 57 47, 57 34 C 57 19, 49 14, 40 14 C 31 14, 23 19, 23 34 Z"
-                         fill="#ffe8df" stroke="#171322" stroke-width="2.3" stroke-linejoin="round"/>
-                   <!-- Rubor anime -->
-                   <ellipse cx="29" cy="45" rx="4.2" ry="2.2" fill="#ff85a1" opacity="0.6"/>
-                   <ellipse cx="51" cy="45" rx="4.2" ry="2.2" fill="#ff85a1" opacity="0.6"/>
-                   <!-- Sonrisa dulce -->
-                   <path d="M 37 49 Q 40 52, 43 49" fill="none" stroke="#7a3b46" stroke-width="1.7" stroke-linecap="round"/>
-                   <!-- Ojos grandes anime con iris, pestañas y brillos -->
-                   <g>
-                     <ellipse cx="31.5" cy="39" rx="4.5" ry="5.2" fill="#ffffff"/>
-                     <ellipse cx="32" cy="39.5" rx="3.5" ry="4.3" fill="${cfg.iris}"/>
-                     <ellipse cx="32" cy="39.8" rx="1.6" ry="2.4" fill="#171322"/>
-                     <circle cx="30.2" cy="37.4" r="1.7" fill="#ffffff"/>
-                     <circle cx="33.5" cy="41.8" r="0.8" fill="#ffffff"/>
-                     <path d="M 26.2 38.5 C 28 33.2, 35 33.2, 36.8 38.5" fill="none" stroke="#171322" stroke-width="2.5" stroke-linecap="round"/>
-                     <path d="M 26.2 38.5 L 24.5 36.8" fill="none" stroke="#171322" stroke-width="1.7" stroke-linecap="round"/>
-                   </g>
-                   <g>
-                     <ellipse cx="48.5" cy="39" rx="4.5" ry="5.2" fill="#ffffff"/>
-                     <ellipse cx="48" cy="39.5" rx="3.5" ry="4.3" fill="${cfg.iris}"/>
-                     <ellipse cx="48" cy="39.8" rx="1.6" ry="2.4" fill="#171322"/>
-                     <circle cx="46.2" cy="37.4" r="1.7" fill="#ffffff"/>
-                     <circle cx="49.5" cy="41.8" r="0.8" fill="#ffffff"/>
-                     <path d="M 43.2 38.5 C 45 33.2, 52 33.2, 53.8 38.5" fill="none" stroke="#171322" stroke-width="2.5" stroke-linecap="round"/>
-                     <path d="M 53.8 38.5 L 55.5 36.8" fill="none" stroke="#171322" stroke-width="1.7" stroke-linecap="round"/>
-                   </g>
-                   <!-- Flequillo y mechones cortos bob enmarcando el rostro -->
-                   <path d="M 20 35
-                            C 19 18, 29 10, 40 10
-                            C 51 10, 61 18, 60 35
-                            C 61 45, 59 53, 55 57
-                            C 53 50, 54 42, 55 34
-                            C 52 29, 49 25, 46 22
-                            C 45 28, 43 32, 41 34
-                            C 40 29, 39 25, 38 22
-                            C 35 28, 33 32, 31 34
-                            C 30 29, 29 25, 27 23
-                            C 25 32, 26 45, 25 57
-                            C 21 53, 19 45, 20 35 Z"
-                         fill="${cfg.hair}" stroke="#171322" stroke-width="2.2" stroke-linejoin="round"/>
-                   <!-- Brillo anime en el cabello -->
-                   <path d="M 26 22 Q 40 17, 54 22" fill="none" stroke="${cfg.hairShine}" stroke-width="2.8" stroke-linecap="round" opacity="0.8"/>
-                   <!-- Cinta deportiva / hebilla -->
-                   <rect x="23" y="18" width="34" height="4.2" rx="2" fill="${cfg.band}" stroke="#171322" stroke-width="1.5"/>
-                   <circle cx="52" cy="24" r="3" fill="${cfg.clip}" stroke="#171322" stroke-width="1.3"/>`
-              }
-            </g>
-          </g>
-        </svg>`;
+    // ================================================================== TENISTAS EN PIXEL ART
+    // Dibujadas píxel a píxel (20 x 30) para que encajen con la cancha y el público: nada de SVG
+    // reducido (que se veía borroso). P1 se ve de espaldas (abajo) y P2 de frente (arriba).
+    // Cada sprite = parte de arriba (cabeza y torso) + piernas, con un cuadro quieto y 4 de carrera.
+    // Letras: K contorno · H/h/L pelo · B cinta · G coletero · S/s piel · P/E ojos · R rubor · M boca
+    //         C/c/A camiseta · W/w falda y calcetines · O franja de las zapatillas · F/T/t raqueta
+    const SPRITE_FRONT = [
+        "......KKKKKKKK......",
+        "....KKHHHHHHHHKK....",
+        "...KHHHLLHHHHHHHK...",
+        "..KHHLLHHHHHHHHHHK..",
+        "..KBBBBBBBBBBBBBBK..",
+        ".KHHHHHHHHHHHHHHHHK.",
+        ".KHHHHHSHHHHSHHHHHK.",
+        ".KHHHSSSSSSSSSSHHHK.",
+        ".KHHSKKSSSSSSKKSHHK.",
+        ".KHHSEPSSSSSSEPSHHK.",
+        ".KHHSEESSSSSSEESHHK.",
+        ".KHHHRSSSMMSSSRHHHK.",
+        "..KHHKSSSSSSSSKHHK..",
+        "..KHHHKKKSSKKKHHHK..",
+        "...KK.KKCWWCKK.KK...",
+        "....KCCCCWWCCCCK....",
+        "...KSKCCCCCCCCKSK...",
+        "...KSKCAACCAACKSK...",
+        "...KSKCCCCCCCCKSK...",
+        "...KSKccccccccKSK...",
+        "....KKWWWWWWWWKK....",
+        "....KWWwWWwWWwWK...."
+    ];
 
-        const off = document.createElement("canvas");
-        off.width = 64;
-        off.height = 68;
-        const octx = off.getContext("2d");
-        octx.imageSmoothingEnabled = false;
+    const SPRITE_BACK = [
+        "......KKKKKKKK......",
+        "....KKHHHHHHHHKK....",
+        "...KHHHLLLHHHHHHK...",
+        "..KHHLLHHHHHHHHHHK..",
+        "..KBBBBBBBBBBBBBBK..",
+        ".KHHHHHHHHHHHHHHHHK.",
+        ".KHHHHHHHHHHHHHHHHK.",
+        ".KHHHHHhHHHHHHHHHHK.",
+        ".KHHHHHhHHHHhHHHHHK.",
+        ".KHHHHHHHHHHHhHHHHK.",
+        ".KhHHHHHHHHHHHHHHhK.",
+        "..KhHHHHHHHHHHHHhK..",
+        "...KhhHHHGGHHHhhK...",
+        "..KKhhKSKHHKSKhhKK..",
+        "...KK.KKCHHCKK.KK...",
+        "....KCCCKHLKCCCK....",
+        "...KSKCCKHHKCCKSK...",
+        "...KSKCAKhhKACKSK...",
+        "...KSKCCCKKCCCKSK...",
+        "...KSKccccccccKSK...",
+        "....KKWWWWWWWWKK....",
+        "....KWWwWWwWWwWK...."
+    ];
 
-        const img = new Image();
-        img.onload = () => {
-            octx.clearRect(0, 0, 64, 68);
-            octx.imageSmoothingEnabled = false;
-            octx.drawImage(img, 0, 0, 64, 68);
-        };
-        img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-        return off;
+    const SPRITE_LEGS = {
+            idle: [
+                ".....KSSK..KSSK.....",
+                ".....KSSK..KSSK.....",
+                ".....KSsK..KsSK.....",
+                ".....KSSK..KSSK.....",
+                ".....KWWK..KWWK.....",
+                "....KWWWWK.KWWWWK...",
+                "....KOOWWK.KWWOOK...",
+                ".....KKKK...KKKK...."
+            ],
+            run0: [
+                ".....KSSK..KSSK.....",
+                ".....KSSK..KSSK.....",
+                ".....KSsK..KsSK.....",
+                ".....KWWK..KSSK.....",
+                "....KWWWWK.KSSK.....",
+                "....KOOWWK.KWWK.....",
+                ".....KKKK.KWWWWK....",
+                "..........KWWOOK...."
+            ],
+            run1: [
+                "......KSSKKSSK......",
+                "......KSSKKSSK......",
+                "......KSsKKsSK......",
+                "......KSSKKSSK......",
+                "......KWWKKWWK......",
+                ".....KWWWWWWWWK.....",
+                ".....KOOWWKWWOOK....",
+                "......KKKK.KKKK....."
+            ],
+            run2: [
+                ".....KSSK..KSSK.....",
+                ".....KSSK..KSSK.....",
+                ".....KSsK..KsSK.....",
+                ".....KSSK..KWWK.....",
+                ".....KSSK.KWWWWK....",
+                ".....KWWK.KWWOOK....",
+                "....KWWWWK.KKKK.....",
+                "....KOOWWK.........."
+            ]
+    };
+    SPRITE_LEGS.run3 = SPRITE_LEGS.run1;
+
+    const SPRITE_RACKET = [
+        "..KKK..",
+        ".KFFFK.",
+        "KFtTtFK",
+        "KFTtTFK",
+        "KFtTtFK",
+        "KFTtTFK",
+        ".KFFFK.",
+        "..KFK..",
+        "..KFK..",
+        "..KGK..",
+        "..KGK..",
+        "..KGK..",
+        "..KKK.."
+    ];
+
+    const SPRITE_PALETTES = {
+        p1: { K: "#14101f", H: "#232a4a", h: "#161b33", L: "#5b6fae", B: "#f8fafc", G: "#60a5fa", S: "#ffd7c4", s: "#eeaa92", P: "#ffffff", E: "#2563eb", R: "#ff8fa3", M: "#a33b50", C: "#2563eb", c: "#1d4ed8", A: "#bfdbfe", W: "#f8fafc", w: "#cbd5e1", O: "#2563eb", F: "#2563eb", T: "#e2e8f0", t: "#94a3b8" },
+        p2: { K: "#14101f", H: "#f472b6", h: "#db2777", L: "#fdd5ea", B: "#f8fafc", G: "#fde047", S: "#ffd7c4", s: "#eeaa92", P: "#ffffff", E: "#be185d", R: "#ff8fa3", M: "#a33b50", C: "#dc2626", c: "#b91c1c", A: "#fecaca", W: "#f8fafc", w: "#cbd5e1", O: "#dc2626", F: "#dc2626", T: "#e2e8f0", t: "#94a3b8" }
+    };
+
+    const RUN_FRAMES = ["run0", "run1", "run2", "run3"];
+
+    function buildPixelSprite(rows, palette) {
+        const cv = document.createElement("canvas");
+        cv.width = rows[0].length;
+        cv.height = rows.length;
+        const c = cv.getContext("2d");
+        for (let y = 0; y < rows.length; y++) {
+            const row = rows[y];
+            for (let x = 0; x < row.length; x++) {
+                const color = palette[row[x]];
+                if (!color) continue; // "." = transparente
+                c.fillStyle = color;
+                c.fillRect(x, y, 1, 1);
+            }
+        }
+        return cv;
     }
 
-    // P1 (abajo): De espaldas mirando la cancha, cabello corto negro, camisa deportiva azul, pantaloneta blanca
-    const GIRL_P1_UPPER = buildAnimeGirlUpper({
-        backView: true,
-        hair: "#1a1d2e",
-        hairShine: "#6377a8",
-        iris: "#2563eb",
-        shirt: "#2563eb",
-        shirtDark: "#1e3a8a",
-        band: "#f8fafc",
-        clip: "#60a5fa"
-    });
-
-    // P2 (arriba): De frente, cabello corto rosado, camisa deportiva roja, pantaloneta blanca
-    const GIRL_P2_UPPER = buildAnimeGirlUpper({
-        backView: false,
-        hair: "#f472b6",
-        hairShine: "#fce7f3",
-        iris: "#db2777",
-        shirt: "#dc2626",
-        shirtDark: "#7f1d1d",
-        band: "#f8fafc",
-        clip: "#fde047"
-    });
-
-    function buildRacketSprite(frameColor, accentColor) {
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 44">
-          <!-- Rejilla de cuerdas -->
-          <ellipse cx="18" cy="13" rx="8.5" ry="10.5" fill="rgba(241, 245, 249, 0.35)"/>
-          <g stroke="#e2e8f0" stroke-width="0.9">
-            <line x1="13" y1="4" x2="13" y2="22"/>
-            <line x1="16" y1="3" x2="16" y2="23"/>
-            <line x1="20" y1="3" x2="20" y2="23"/>
-            <line x1="23" y1="4" x2="23" y2="22"/>
-            <line x1="10" y1="8" x2="26" y2="8"/>
-            <line x1="9.5" y1="12" x2="26.5" y2="12"/>
-            <line x1="9.5" y1="16" x2="26.5" y2="16"/>
-            <line x1="11" y1="20" x2="25" y2="20"/>
-          </g>
-          <!-- Cuello en V de la raqueta (throat) -->
-          <path d="M 13 22 L 16.5 31 M 23 22 L 19.5 31" stroke="#171322" stroke-width="4.2" stroke-linecap="round"/>
-          <path d="M 13 22 L 16.5 31 M 23 22 L 19.5 31" stroke="${frameColor}" stroke-width="2.2" stroke-linecap="round"/>
-          <!-- Aro ovalado deportivo -->
-          <ellipse cx="18" cy="13" rx="9" ry="11" fill="none" stroke="#171322" stroke-width="4.4"/>
-          <ellipse cx="18" cy="13" rx="9" ry="11" fill="none" stroke="${frameColor}" stroke-width="2.4"/>
-          <path d="M 11 7 A 9 11 0 0 1 25 7" fill="none" stroke="${accentColor}" stroke-width="1.6" stroke-linecap="round"/>
-          <!-- Mango / Grip -->
-          <rect x="15.8" y="30" width="4.4" height="11" rx="1.6" fill="#f8fafc" stroke="#171322" stroke-width="1.8"/>
-          <line x1="16" y1="33" x2="20" y2="34.5" stroke="#94a3b8" stroke-width="1.1"/>
-          <line x1="16" y1="36.5" x2="20" y2="38" stroke="#94a3b8" stroke-width="1.1"/>
-          <rect x="15.2" y="39.5" width="5.6" height="2.4" rx="1" fill="${frameColor}" stroke="#171322" stroke-width="1.4"/>
-        </svg>`;
-
-        const off = document.createElement("canvas");
-        off.width = 36;
-        off.height = 44;
-        const octx = off.getContext("2d");
-        octx.imageSmoothingEnabled = false;
-
-        const img = new Image();
-        img.onload = () => {
-            octx.clearRect(0, 0, 36, 44);
-            octx.imageSmoothingEnabled = false;
-            octx.drawImage(img, 0, 0, 36, 44);
-        };
-        img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-        return off;
+    function buildPlayerSprites(top, palette) {
+        const frames = {};
+        for (const key of ["idle", ...RUN_FRAMES]) frames[key] = buildPixelSprite([...top, ...SPRITE_LEGS[key]], palette);
+        return frames;
     }
 
-    const RACKET_P1 = buildRacketSprite("#2563eb", "#93c5fd");
-    const RACKET_P2 = buildRacketSprite("#dc2626", "#fde047");
+    const PLAYER_SPRITES = {
+        p1: buildPlayerSprites(SPRITE_BACK, SPRITE_PALETTES.p1),   // abajo, de espaldas (coleta negra, azul)
+        p2: buildPlayerSprites(SPRITE_FRONT, SPRITE_PALETTES.p2)   // arriba, de frente (pelo rosa, rojo)
+    };
+
+    const RACKET_P1 = buildPixelSprite(SPRITE_RACKET, SPRITE_PALETTES.p1);
+    const RACKET_P2 = buildPixelSprite(SPRITE_RACKET, SPRITE_PALETTES.p2);
 
     // Estado interno
     let canvas = null;
@@ -2137,8 +2113,8 @@
 
     function drawRacket(px, py, scale, swingTimer, swingSide, isNearPlayer) {
         const swinging = swingTimer > 0;
-        const handX = px + swingSide * 7.5 * scale;
-        const handY = py - 10.5 * scale;
+        const handX = px + swingSide * 6 * scale;   // mano del sprite (columna 4 / 15)
+        const handY = py - 11 * scale;
 
         // Ángulo suave conectado directamente a la mano
         const progress = swinging ? Math.max(0, Math.min(1, 1 - swingTimer / 0.22)) : 0;
@@ -2146,15 +2122,15 @@
         const swingAngle = swingSide * (-0.95 + progress * 2.15);
         const angle = swinging ? swingAngle : readyAngle;
 
-        const rW = 13 * scale;
-        const rH = 16 * scale;
+        const rW = 7 * scale;
+        const rH = 13 * scale;
         const racketSprite = isNearPlayer ? RACKET_P1 : RACKET_P2;
 
         ctx.save();
         ctx.translate(handX, handY);
         ctx.rotate(angle);
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(racketSprite, -rW * 0.5, -rH * 0.88, rW, rH);
+        ctx.drawImage(racketSprite, -rW * 0.5, -rH * 0.82, rW, rH);
         ctx.restore();
     }
 
@@ -2401,63 +2377,13 @@
         ctx.fillRect(Math.round(rightG.x) - 1, topY - 1, 2, botY - topY + 2);
     }
 
-    function drawSingleLeg(hipX, hipY, footX, footY, kneeOffsetX, scale, stripeColor, facingDir) {
-        const kneeX = (hipX + footX) * 0.5 + kneeOffsetX;
-        const kneeY = (hipY + footY) * 0.5 - 0.6 * scale;
-
-        ctx.save();
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-
-        // Contorno de pierna
-        ctx.strokeStyle = "#171322";
-        ctx.lineWidth = 4.1 * scale;
-        ctx.beginPath();
-        ctx.moveTo(hipX, hipY);
-        ctx.quadraticCurveTo(kneeX, kneeY, footX, footY - 1.2 * scale);
-        ctx.stroke();
-
-        // Piel suave de pierna
-        ctx.strokeStyle = "#ffe4da";
-        ctx.lineWidth = 2.4 * scale;
-        ctx.beginPath();
-        ctx.moveTo(hipX, hipY);
-        ctx.quadraticCurveTo(kneeX, kneeY, footX, footY - 1.2 * scale);
-        ctx.stroke();
-
-        // Calcetín blanco deportivo en el tobillo
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2.6 * scale;
-        ctx.beginPath();
-        ctx.moveTo(footX, footY - 2.3 * scale);
-        ctx.lineTo(footX, footY - 1.0 * scale);
-        ctx.stroke();
-
-        // Tenis deportivo redondeado
-        const shoeX = footX + facingDir * 0.8 * scale;
-        ctx.fillStyle = "#ffffff";
-        ctx.strokeStyle = "#171322";
-        ctx.lineWidth = Math.max(0.9, 1.0 * scale);
-        ctx.beginPath();
-        ctx.ellipse(shoeX, footY - 0.3 * scale, 2.4 * scale, 1.35 * scale, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // Franja de color del equipo en el tenis
-        ctx.fillStyle = stripeColor;
-        ctx.fillRect(shoeX - 1.2 * scale, footY - 0.6 * scale, 2.4 * scale, 0.7 * scale);
-        ctx.restore();
-    }
-
     function drawPlayerEntity(player, isNear) {
         const pos = project(player.x, player.y, 0);
         const scale = isNear ? 1.0 : 0.82;
-        const drawW = 28 * scale;
-        const drawH = 30 * scale;
 
         const isMoving = Math.abs(player.vx) > 0.08 || Math.abs(player.vy) > 0.08;
         const phase = player.animTimer;
-        const bodyBob = isMoving ? -Math.abs(Math.sin(phase)) * 1.1 * scale : 0;
+        const bodyBob = isMoving && (Math.floor(phase / (Math.PI / 2)) % 2 === 1) ? -1 : 0;
 
         // Sombra oval en el suelo (más alargada en el atardecer)
         const isSunset = config.timeOfDay === "sunset";
@@ -2466,31 +2392,19 @@
         ctx.ellipse(pos.x + (isSunset ? -4.5 * scale : 0), pos.y + 0.5, (isSunset ? 11 : 7.5) * scale, (isSunset ? 2.6 : 2.2) * scale, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        const facingDir = player.vx < -0.1 ? -1 : 1;
-        const stripeColor = isNear ? "#2563eb" : "#dc2626";
-        const hipY = pos.y - 7.4 * scale + bodyBob;
-
-        // Pierna izquierda y pierna derecha con zancada continua al correr
-        const strideL = isMoving ? Math.cos(phase) * 2.2 * scale : 0;
-        const liftL = isMoving ? Math.max(0, Math.sin(phase)) * 2.7 * scale : 0;
-        const kneeL = isMoving ? Math.max(0, Math.sin(phase)) * 1.2 * scale * facingDir : 0;
-
-        const strideR = isMoving ? Math.cos(phase + Math.PI) * 2.2 * scale : 0;
-        const liftR = isMoving ? Math.max(0, Math.sin(phase + Math.PI)) * 2.7 * scale : 0;
-        const kneeR = isMoving ? Math.max(0, Math.sin(phase + Math.PI)) * 1.2 * scale * facingDir : 0;
-
-        drawSingleLeg(pos.x - 2.3 * scale, hipY, pos.x - 2.5 * scale + strideL, pos.y - liftL, kneeL, scale, stripeColor, facingDir);
-        drawSingleLeg(pos.x + 2.3 * scale, hipY, pos.x + 2.5 * scale + strideR, pos.y - liftR, kneeR, scale, stripeColor, facingDir);
-
-        // Torso, camisa deportiva, pantaloneta blanca y cabeza anime chibi
-        const upperSprite = isNear ? GIRL_P1_UPPER : GIRL_P2_UPPER;
-        const flip = player.vx < -0.1;
+        // Cuadro de animación: 4 pasos al correr (cambia cada ~0,12 s), quieta si no se mueve
+        const frameKey = isMoving ? RUN_FRAMES[Math.floor(phase / (Math.PI / 2)) % 4] : "idle";
+        const sprite = PLAYER_SPRITES[isNear ? "p1" : "p2"][frameKey];
+        const sw = sprite.width * scale;
+        const sh = sprite.height * scale;
+        const flip = player.vx < -0.1; // mira hacia donde corre
 
         ctx.save();
-        ctx.translate(pos.x, hipY + 1.1 * scale);
+        // Coordenadas enteras: el pixel art se ve nítido
+        ctx.translate(Math.round(pos.x), Math.round(pos.y + 1 + bodyBob));
         if (flip) ctx.scale(-1, 1);
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(upperSprite, -drawW / 2, -drawH, drawW, drawH);
+        ctx.drawImage(sprite, -Math.round(sw / 2), -Math.round(sh), Math.round(sw), Math.round(sh));
         ctx.restore();
 
         drawRacket(pos.x, pos.y + bodyBob, scale, player.swingTimer, player.swingSide, isNear);
