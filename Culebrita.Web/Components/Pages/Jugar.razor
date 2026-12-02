@@ -190,6 +190,9 @@
                                 <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#{IconoEscena(Escena(_puntos))}")" /></svg>
                                 @Escenario(_puntos).Nombre
                             </span>
+                            <span class="speed-chip" title="Velocidad (sube con cada fruta hasta un tope)">
+                                ⚡ x@(_velocidad.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))@(_bloques > 0 ? $" • ■ {_bloques}" : "")
+                            </span>
                         </div>
                         <div class="card-points">
                             <strong class="mono-val">@_puntos</strong>
@@ -386,6 +389,17 @@
                 </div>
             </div>
 
+            <button type="button" class="skin-trigger" @onclick="AbrirPersonalizar">
+                <span class="skin-trigger-icon" aria-hidden="true">
+                    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><use href="@($"{Assets["icons.svg"]}#snake")" /></svg>
+                </span>
+                <span class="skin-trigger-text">
+                    <strong>Personalizar culebra</strong>
+                    <small>Colores, patrón, ojos y accesorios</small>
+                </span>
+                <span aria-hidden="true">›</span>
+            </button>
+
             <div class="section-block">
                 <button type="button" class="ranking-trigger" @onclick="AbrirModalRankingAsync">
                     <span class="ranking-trigger-left">
@@ -489,6 +503,8 @@
                             OnCerrarClick="CerrarModalesAsync" />
     </div>
 }
+
+<PersonalizarCulebra Visible="_mostrarSkin" OnCerrar="CerrarPersonalizar" />
 
 <ModalPerfil Visible="_mostrarModalPerfil"
              Closing="_cerrandoModalPerfil"
@@ -666,7 +682,22 @@
     private bool _mostrarModalPerfil;
     private bool _cerrandoModalPerfil;
 
-    private bool ModalAbierto => _mostrarModalRanking || _mostrarModalPerfil;
+    private bool ModalAbierto => _mostrarModalRanking || _mostrarModalPerfil || _mostrarSkin;
+    private bool _mostrarSkin;
+    private double _velocidad = 1;
+    private int _bloques;
+
+    private void AbrirPersonalizar()
+    {
+        _mostrarSkin = true;
+        InvocarJsEnSegundoPlano("snakeGame.setModalOpen", true);
+    }
+
+    private void CerrarPersonalizar()
+    {
+        _mostrarSkin = false;
+        InvocarJsEnSegundoPlano("snakeGame.setModalOpen", ModalAbierto);
+    }
 
     private sealed record PerfilLocalCache(string Id, string Nombre, string? FotoDataUrl);
 
@@ -680,6 +711,8 @@
         public string DifficultyName { get; set; } = "Normal";
         public string? BannerText { get; set; }
         public string? BannerClass { get; set; }
+        public double Speed { get; set; } = 1;
+        public int Obstacles { get; set; }
     }
 
     protected override async Task OnInitializedAsync()
@@ -1112,6 +1145,12 @@
     public async Task OnEscapePressed()
     {
         if (_disposed || !ModalAbierto) return;
+        if (_mostrarSkin)
+        {
+            CerrarPersonalizar();
+            StateHasChanged();
+            return;
+        }
         await CerrarModalesAsync();
         StateHasChanged();
     }
@@ -1125,6 +1164,8 @@
             _estadoActual = parsedState;
 
         _puntos = hud.Points;
+        _velocidad = hud.Speed;
+        _bloques = hud.Obstacles;
         _record = Math.Max(_record, hud.Record);
         _nuevoRecord = hud.NuevoRecord;
 

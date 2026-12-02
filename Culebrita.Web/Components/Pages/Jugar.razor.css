@@ -60,7 +60,7 @@
 .board-stage.scene-3 { --scene: var(--sc-3); }
 
 /* Borde con el color de cada jugador (como su tarjeta y su culebra); brillo exterior del escenario */
-.arena-player.me { --player: #10b981; }
+.arena-player.me { --player: var(--my-snake-color, #10b981); }
 .arena-player.rival { --player: #ef4444; }
 
 .snake-arena .board-stage {
@@ -660,3 +660,72 @@ button:disabled {
     opacity: 0.55;
 }
 
+
+/* Velocidad actual (y bloques en Extremo) junto al escenario */
+.speed-chip {
+    grid-column: 1 / span 2;
+    justify-self: start;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    border: 1.5px solid rgba(250, 204, 21, 0.6);
+    background: rgba(250, 204, 21, 0.12);
+    color: #facc15;
+    font-size: 0.66rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+[data-theme="light"] .speed-chip {
+    color: #a16207;
+}
+
+.arena-player.me .arena-card {
+    --accent-card: var(--my-snake-color, #10b981);
+}
+
+/* Botón de personalización */
+.skin-trigger {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    width: 100%;
+    padding: 0.6rem 0.75rem;
+    border-radius: 4px;
+    border: 2px solid var(--my-snake-color, #10b981);
+    background: color-mix(in srgb, var(--my-snake-color, #10b981) 14%, var(--bg-card-subtle));
+    color: var(--text-primary);
+    text-align: left;
+    cursor: pointer;
+    box-shadow: 0 3px 0 var(--pixel-shadow), inset 0 2px 0 var(--pixel-bevel);
+    transition: transform 0.08s steps(2), box-shadow 0.08s steps(2);
+}
+
+.skin-trigger:active {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 var(--pixel-shadow);
+}
+
+.skin-trigger-icon {
+    display: inline-flex;
+    padding: 0.35rem;
+    border-radius: 4px;
+    background: var(--my-snake-color, #10b981);
+    color: #0b1120;
+}
+
+.skin-trigger-text {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+}
+
+.skin-trigger-text strong {
+    font-family: "Silkscreen", monospace;
+    font-size: 0.78rem;
+}
+
+.skin-trigger-text small {
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+}

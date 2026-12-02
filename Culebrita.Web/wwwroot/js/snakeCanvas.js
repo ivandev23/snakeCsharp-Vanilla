@@ -32,14 +32,23 @@
     const CAM_ZOOM_MS = 950;
 
     // ---------------- Motor local en cliente (60 FPS sin latencia de red) ----------------
-    // Velocidad CONSTANTE por dificultad (ms por casilla), como el Snake de Google:
-    // no acelera al comer. Normal ≈ 7,4 casillas/s.
+    // Velocidad: cada fruta multiplica el tiempo por casilla por 0,985 (sube de forma exponencial)
+    // hasta un TOPE por dificultad. Normal: 135 ms (7,4 casillas/s) → tope 78 ms (12,8 casillas/s)
+    // hacia los 37 puntos. En Extremo además aparece un bloque cada 5 puntos.
     const SNAKE_DIFFS = {
-        Facil: { key: "Facil", nombre: "Fácil", tickMs: 180 },
-        Normal: { key: "Normal", nombre: "Normal", tickMs: 135 },
-        Dificil: { key: "Dificil", nombre: "Difícil", tickMs: 105 },
-        Extremo: { key: "Extremo", nombre: "Extremo", tickMs: 80 }
+        Facil: { key: "Facil", nombre: "Fácil", tickMs: 180, minTickMs: 112 },
+        Normal: { key: "Normal", nombre: "Normal", tickMs: 135, minTickMs: 78 },
+        Dificil: { key: "Dificil", nombre: "Difícil", tickMs: 105, minTickMs: 60 },
+        Extremo: { key: "Extremo", nombre: "Extremo", tickMs: 80, minTickMs: 46 }
     };
+    const SPEED_DECAY = 0.985;
+    const tickForPoints = (diff, points) =>
+        Math.max(diff.minTickMs, Math.round(diff.tickMs * Math.pow(SPEED_DECAY, points)));
+
+    // Bloques del modo Extremo
+    const OBSTACLE_EVERY = 5;          // un bloque nuevo cada 5 puntos
+    const OBSTACLE_SAFE_DIST = 4;      // nunca aparece pegado a la cabeza
+    const OBSTACLE_MAX_RATIO = 0.06;   // como mucho el 6 % del tablero
 
     // Generador de números para las manzanas (en online se usa uno con semilla compartida)
     let rngFn = Math.random;
@@ -65,7 +74,10 @@
         prevSnake: [],
         dir: { dx: 1, dy: 0 },
         dirQueue: [],
-        food: { x: 14, y: 10 },
+        food: { x: 14, y: 10, kind: "cereza" },
+        obstacles: [],      // bloques fijos (modo Extremo): chocar con uno es perder
+        moves: 0,           // pasos dados: da identidad a cada segmento (rayas, arcoíris…)
+        lastEatAt: 0,
         state: "Inicio", // Inicio | Jugando | Pausado | GameOver | Victoria
         points: 0,
         tickMs: 120,
@@ -80,6 +92,8 @@
         phaseFreezeUntil: 0,
         modalOpen: false
     };
+
+    const myGulps = []; // momentos en que comí (para la animación del trago)
 
     // Tiempo jugado (se pausa en pausa / fin); lo muestra la barra de cada tablero
     let playedMs = 0;
@@ -96,9 +110,12 @@
         return false;
     }
 
+    const isObstacle = (pt) => engine.obstacles.some(o => o.x === pt.x && o.y === pt.y);
+
     function engineSpawnFood() {
-        const total = engine.cols * engine.rows;
+        const total = engine.cols * engine.rows - engine.obstacles.length;
         if (engine.snake.length >= total) return false;
+        const kind = pickFruitKind(sceneOf(engine.points), rngFn);
 
         if (engine.snake.length < total * 0.75) {
             for (let i = 0; i < 256; i++) {
@@ -106,8 +123,8 @@
                     x: Math.floor(rngFn() * engine.cols),
                     y: Math.floor(rngFn() * engine.rows)
                 };
-                if (!engineContains(cand, false)) {
-                    engine.food = cand;
+                if (!engineContains(cand, false) && !isObstacle(cand)) {
+                    engine.food = { ...cand, kind };
                     return true;
                 }
             }
@@ -117,11 +134,37 @@
         for (let y = 0; y < engine.rows; y++) {
             for (let x = 0; x < engine.cols; x++) {
                 const p = { x, y };
-                if (!engineContains(p, false)) free.push(p);
+                if (!engineContains(p, false) && !isObstacle(p)) free.push(p);
             }
         }
         if (free.length === 0) return false;
-        engine.food = free[Math.floor(rngFn() * free.length)];
+        engine.food = { ...free[Math.floor(rngFn() * free.length)], kind };
+        return true;
+    }
+
+    // Bloque nuevo (Extremo): en una casilla libre, lejos de la cabeza y fuera de su camino inmediato
+    function engineSpawnObstacle(now) {
+        if (engine.obstacles.length >= Math.floor(engine.cols * engine.rows * OBSTACLE_MAX_RATIO)) return false;
+        const head = engine.snake[0];
+        const dir = engine.dirQueue.length ? engine.dirQueue[engine.dirQueue.length - 1] : engine.dir;
+        const cands = [];
+        for (let y = 0; y < engine.rows; y++) {
+            for (let x = 0; x < engine.cols; x++) {
+                const p = { x, y };
+                if (Math.abs(x - head.x) + Math.abs(y - head.y) < OBSTACLE_SAFE_DIST) continue;
+                // tampoco en las 6 casillas que tiene delante
+                const ahead = dir.dx !== 0
+                    ? y === head.y && Math.sign(x - head.x) === dir.dx && Math.abs(x - head.x) <= 6
+                    : x === head.x && Math.sign(y - head.y) === dir.dy && Math.abs(y - head.y) <= 6;
+                if (ahead) continue;
+                if (x === engine.food.x && y === engine.food.y) continue;
+                if (engineContains(p, false) || isObstacle(p)) continue;
+                cands.push(p);
+            }
+        }
+        if (!cands.length) return false;
+        const pick = cands[Math.floor(rngFn() * cands.length)];
+        engine.obstacles.push({ x: pick.x, y: pick.y, born: now });
         return true;
     }
 
@@ -135,7 +178,12 @@
             rows: engine.rows,
             prevSnake: engine.prevSnake.map(p => ({ x: p.x, y: p.y })),
             snake: engine.snake.map(p => ({ x: p.x, y: p.y })),
-            food: { x: engine.food.x, y: engine.food.y },
+            food: { x: engine.food.x, y: engine.food.y, kind: engine.food.kind },
+            obstacles: engine.obstacles,
+            moves: engine.moves,
+            points: engine.points,
+            lastEatAt: engine.lastEatAt,
+            gulps: myGulps,
             dir: { dx: engine.dir.dx, dy: engine.dir.dy },
             state: engine.state,
             tickMs: engine.inWallGrace ? Math.max(engine.tickMs, 115) : engine.tickMs,
@@ -182,6 +230,8 @@
             nuevoRecord: engine.nuevoRecord,
             difficultyKey: engine.diff.key,
             difficultyName: engine.diff.nombre,
+            speed: Math.round((engine.diff.tickMs / engine.tickMs) * 100) / 100,
+            obstacles: engine.obstacles.length,
             bannerText,
             bannerClass
         }).catch(() => {});
@@ -201,6 +251,10 @@
         engine.dirQueue = [];
         engine.points = 0;
         engine.tickMs = engine.diff.tickMs;
+        engine.obstacles = [];
+        engine.moves = 0;
+        engine.lastEatAt = 0;
+        myGulps.length = 0;
         engine.inWallGrace = false;
         engine.state = "Inicio";
         engine.recordAtStart = engine.record;
@@ -233,6 +287,7 @@
         engine.rows = newH;
         engine.snake = engine.snake.map(p => ({ x: p.x + ox, y: p.y + oy }));
         engine.prevSnake = engine.prevSnake.map(p => ({ x: p.x + ox, y: p.y + oy }));
+        engine.obstacles = engine.obstacles.map(o => ({ ...o, x: o.x + ox, y: o.y + oy }));
         return oldFood ? { x: oldFood.x + ox, y: oldFood.y + oy } : null;
     }
 
@@ -273,6 +328,14 @@
         }
 
         engine.inWallGrace = false;
+        if (isObstacle(nextHead)) {
+            engine.state = "GameOver";
+            window.snakeAudio?.playGameOver?.();
+            window.snakeAudio?.setMusicMode?.("paused");
+            syncEngineSnapshot(false, null, true);
+            notifyEngineHud(null, null);
+            return;
+        }
         const ate = nextHead.x === engine.food.x && nextHead.y === engine.food.y;
 
         if (engineContains(nextHead, !ate)) {
@@ -287,6 +350,7 @@
         engine.prevSnake = engine.snake.map(p => ({ x: p.x, y: p.y }));
         engine.snake.unshift(nextHead);
         if (!ate) engine.snake.pop();
+        engine.moves++;
 
         let eatenPos = null;
         let bannerText = null;
@@ -295,6 +359,10 @@
         if (ate) {
             engine.points++;
             eatenPos = { x: engine.food.x, y: engine.food.y };
+            engine.tickMs = tickForPoints(engine.diff, engine.points); // acelera (con tope)
+            engine.lastEatAt = now;
+            myGulps.push(now); // el "trago" baja por el cuerpo
+            if (myGulps.length > 6) myGulps.shift();
 
             if (engine.points === 20) eatenPos = expandEngineBoard(26, 26, eatenPos);
             else if (engine.points === 45) eatenPos = expandEngineBoard(32, 32, eatenPos);
@@ -302,6 +370,17 @@
 
             if (!engineSpawnFood()) {
                 engine.state = "Victoria";
+            }
+
+            // Extremo: cada 5 puntos cae un bloque que mata
+            if (engine.diff.key === "Extremo" && engine.points % OBSTACLE_EVERY === 0 && engine.state !== "Victoria") {
+                if (engineSpawnObstacle(now)) {
+                    window.snakeAudio?.playTurn?.();
+                    if (engine.obstacles.length === 1) {
+                        bannerText = "¡Cuidado con los bloques!";
+                        bannerClass = "storm-warning-text";
+                    }
+                }
             }
 
             // Avisos climáticos por puntos
@@ -516,6 +595,60 @@
         return `rgb(${r}, ${g}, ${bl})`;
     }
 
+    // ---------------- Personalización de la culebra (skin) ----------------
+    const SKIN_KEY = "culebrita_skin";
+    const SKIN_PRESETS = {
+        esmeralda: { nombre: "Esmeralda", head: "#34d399", body: "#10b981", tail: "#047857" },
+        fuego: { nombre: "Fuego", head: "#fde047", body: "#f97316", tail: "#b91c1c" },
+        oceano: { nombre: "Océano", head: "#7dd3fc", body: "#0ea5e9", tail: "#1e3a8a" },
+        uva: { nombre: "Uva", head: "#e9d5ff", body: "#a855f7", tail: "#581c87" },
+        oro: { nombre: "Oro", head: "#fef08a", body: "#eab308", tail: "#854d0e" },
+        chicle: { nombre: "Chicle", head: "#fbcfe8", body: "#ec4899", tail: "#9d174d" },
+        noche: { nombre: "Noche", head: "#cbd5e1", body: "#475569", tail: "#0f172a" },
+        lima: { nombre: "Lima", head: "#d9f99d", body: "#84cc16", tail: "#3f6212" }
+    };
+    const SKIN_PATTERNS = ["liso", "rayas", "puntos", "arcoiris"];
+    const SKIN_EYES = ["clasicos", "felices", "enojados", "kawaii"];
+    const SKIN_ACCESSORIES = ["ninguno", "corona", "mono", "gorro", "lentes"];
+    const DEFAULT_SKIN = { preset: "esmeralda", ...SKIN_PRESETS.esmeralda, pattern: "liso", eyes: "clasicos", accessory: "ninguno" };
+    const HEX_RE = /^#[0-9a-f]{6}$/i;
+
+    function sanitizeSkin(raw) {
+        const s = { ...DEFAULT_SKIN };
+        if (!raw || typeof raw !== "object") return s;
+        if (raw.preset && (SKIN_PRESETS[raw.preset] || raw.preset === "custom")) s.preset = raw.preset;
+        for (const k of ["head", "body", "tail"]) if (HEX_RE.test(raw[k] || "")) s[k] = raw[k];
+        if (SKIN_PATTERNS.includes(raw.pattern)) s.pattern = raw.pattern;
+        if (SKIN_EYES.includes(raw.eyes)) s.eyes = raw.eyes;
+        if (SKIN_ACCESSORIES.includes(raw.accessory)) s.accessory = raw.accessory;
+        delete s.nombre;
+        return s;
+    }
+
+    function loadSkin() {
+        try { return sanitizeSkin(JSON.parse(localStorage.getItem(SKIN_KEY) || "null")); } catch { return { ...DEFAULT_SKIN }; }
+    }
+    let skin = loadSkin();
+
+    function applySkinCssVar() {
+        // El borde y la tarjeta de tu tablero usan el color de tu culebra
+        document.documentElement.style.setProperty("--my-snake-color", skin.body);
+    }
+    applySkinCssVar();
+
+    const rgbaOfHex = (hex, a) => { const c = parseHex(hex); return `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${a})`; };
+    function skinPalette(sk = skin) {
+        return {
+            snakeHead: sk.head,
+            snakeBody: sk.body,
+            snakeTail: sk.tail,
+            snakeGlow: rgbaOfHex(sk.body, 0.38),
+            pattern: sk.pattern,
+            eyes: sk.eyes,
+            accessory: sk.accessory
+        };
+    }
+
     // Colores de la culebra del RIVAL (la tuya usa los del tema: verde). Igual que su tarjeta y su borde.
     const RIVAL_PALETTE = {
         snakeHead: "#fca5a5",
@@ -616,8 +749,235 @@
         targetCtx.stroke();
     }
 
-    function drawApple(food, cell, now, targetCtx = ctx) {
+    // ---------------- Frutas por escenario (pixel art 9 x 9) ----------------
+    // Verde: cereza / fresa · Lluvia: uvas / arándano · Invierno: naranja / pera
+    // Otoño: manzana que toma el color del atardecer y brilla con destellos.
+    const FRUITS = {
+            "cereza": {
+                    "rows": [
+                            "......GG.",
+                            "....TTG..",
+                            "...T..T..",
+                            "..T....T.",
+                            ".RR...RR.",
+                            "RHRR.RHRR",
+                            "RRRR.RRRR",
+                            "RRDR.RRDR",
+                            ".RR...RR."
+                    ],
+                    "pal": {
+                            "R": "#e11d48",
+                            "H": "#fecdd3",
+                            "D": "#9f1239",
+                            "T": "#65a30d",
+                            "G": "#22c55e"
+                    }
+            },
+            "fresa": {
+                    "rows": [
+                            "...GGG...",
+                            "..GGGGG..",
+                            ".RRGGGRR.",
+                            "RRYRRRYRR",
+                            "RHRRYRRRR",
+                            ".RYRRRYR.",
+                            ".RRRYRRD.",
+                            "..RRRRD..",
+                            "...RRR..."
+                    ],
+                    "pal": {
+                            "R": "#ef4444",
+                            "H": "#fecaca",
+                            "D": "#b91c1c",
+                            "Y": "#fde68a",
+                            "G": "#16a34a"
+                    }
+            },
+            "uvas": {
+                    "rows": [
+                            "....GT...",
+                            "...GGT...",
+                            ".PHPPHP..",
+                            "PPPPPPPP.",
+                            ".PHPPHPP.",
+                            "..PPPPPD.",
+                            "...PHPD..",
+                            "....PD...",
+                            "........."
+                    ],
+                    "pal": {
+                            "P": "#8b5cf6",
+                            "H": "#ddd6fe",
+                            "D": "#5b21b6",
+                            "T": "#78350f",
+                            "G": "#22c55e"
+                    }
+            },
+            "arandano": {
+                    "rows": [
+                            ".........",
+                            "..BBBBB..",
+                            ".BHBBBBB.",
+                            "BHBBBBBBB",
+                            "BBBBKBBBB",
+                            "BBBKBKBBB",
+                            "BBBBBBBDB",
+                            ".BBBBBDB.",
+                            "..BBBBB.."
+                    ],
+                    "pal": {
+                            "B": "#3b82f6",
+                            "H": "#bfdbfe",
+                            "D": "#1e3a8a",
+                            "K": "#172554"
+                    }
+            },
+            "naranja": {
+                    "rows": [
+                            "....GG...",
+                            "...TG....",
+                            "..OOOOO..",
+                            ".OHOOOOO.",
+                            "OHOOOOOOO",
+                            "OOOOOOODO",
+                            "OOOOOODDO",
+                            ".OOOODDO.",
+                            "..OOOOO.."
+                    ],
+                    "pal": {
+                            "O": "#fb923c",
+                            "H": "#fed7aa",
+                            "D": "#c2410c",
+                            "T": "#78350f",
+                            "G": "#22c55e"
+                    }
+            },
+            "pera": {
+                    "rows": [
+                            "....T....",
+                            "....TG...",
+                            "...YYY...",
+                            "..YHYYY..",
+                            "..YYYYY..",
+                            ".YHYYYYY.",
+                            "YYYYYYYDY",
+                            "YYYYYYDDY",
+                            ".YYYYDDY."
+                    ],
+                    "pal": {
+                            "Y": "#a3e635",
+                            "H": "#ecfccb",
+                            "D": "#4d7c0f",
+                            "T": "#78350f",
+                            "G": "#22c55e"
+                    }
+            },
+            "manzana": {
+                    "rows": [
+                            ".....GG..",
+                            "....TG...",
+                            ".RRRTRRR.",
+                            "RHHHRRRDR",
+                            "RHHRRRRDR",
+                            "RRRRRRDDR",
+                            "RRRRRDDDR",
+                            ".RRRRDDR.",
+                            "..RRRRR.."
+                    ],
+                    "pal": {
+                            "R": "#D9AE35",
+                            "H": "#fff3c4",
+                            "D": "#8a6a12",
+                            "T": "#78350f",
+                            "G": "#22c55e"
+                    }
+            }
+    };
+    const SCENE_FRUITS = [["cereza", "fresa"], ["uvas", "arandano"], ["naranja", "pera"], ["manzana"]];
+    const pickFruitKind = (scene, rand) => {
+        const list = SCENE_FRUITS[Math.max(0, Math.min(3, scene))];
+        return list[Math.floor(rand() * list.length) % list.length];
+    };
+
+    const fruitCache = new Map();
+    function fruitSprite(kind, overridePal) {
+        const def = FRUITS[kind];
+        if (!def) return null;
+        const pal = overridePal || def.pal;
+        const key = kind + "|" + (overridePal ? overridePal.R : "");
+        let cv = fruitCache.get(key);
+        if (cv) return cv;
+        cv = document.createElement("canvas");
+        cv.width = 9;
+        cv.height = 9;
+        const c = cv.getContext("2d");
+        def.rows.forEach((row, y) => {
+            for (let x = 0; x < row.length; x++) {
+                const col = pal[row[x]];
+                if (!col) continue;
+                c.fillStyle = col;
+                c.fillRect(x, y, 1, 1);
+            }
+        });
+        if (fruitCache.size > 40) fruitCache.delete(fruitCache.keys().next().value);
+        fruitCache.set(key, cv);
+        return cv;
+    }
+
+    const toHex = (rgb) => "#" + rgb.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+    const mixRgb = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+    // Destellos alrededor de la manzana del atardecer
+    function drawSparkles(cx, cy, cell, now, color, targetCtx) {
+        const n = 6;
+        for (let k = 0; k < n; k++) {
+            const a = now * 0.0013 + (k * Math.PI * 2) / n;
+            const r = cell * (0.56 + 0.08 * Math.sin(now * 0.004 + k));
+            const tw = 0.5 + 0.5 * Math.sin(now * 0.009 + k * 1.7); // titileo
+            if (tw < 0.15) continue;
+            const x = cx + Math.cos(a) * r;
+            const y = cy + Math.sin(a) * r * 0.85;
+            const s = Math.max(1.4, cell * 0.075) * (0.7 + tw);
+            targetCtx.globalAlpha = 0.35 + tw * 0.65;
+            targetCtx.fillStyle = k % 2 ? "#ffffff" : color;
+            targetCtx.fillRect(x - s / 2, y - s * 1.6, s, s * 3.2); // estrella de 4 puntas
+            targetCtx.fillRect(x - s * 1.6, y - s / 2, s * 3.2, s);
+        }
+        targetCtx.globalAlpha = 1;
+    }
+
+    function drawApple(food, cell, now, targetCtx = ctx, points = 0) {
         if (!food) return;
+        if (food.kind && FRUITS[food.kind]) {
+            const breathe = 1 + Math.sin(now * 0.0045) * 0.075;
+            const size = cell * 0.84 * breathe;
+            const cx = (food.x + 0.5) * cell, cy = (food.y + 0.5) * cell;
+            let pal = null, glow = null;
+            if (food.kind === "manzana") {
+                const sun = otonoColor(Math.max(points, OTONO_INICIO));
+                pal = { ...FRUITS.manzana.pal, R: toHex(sun), H: toHex(mixRgb(sun, [255, 255, 255], 0.62)), D: toHex(mixRgb(sun, [0, 0, 0], 0.42)) };
+                glow = toHex(mixRgb(sun, [255, 255, 255], 0.35));
+            }
+            targetCtx.save();
+            targetCtx.fillStyle = themeColors.appleShadow;
+            targetCtx.beginPath();
+            targetCtx.ellipse(cx, (food.y + 0.86) * cell, cell * 0.28 * breathe, cell * 0.1, 0, 0, Math.PI * 2);
+            targetCtx.fill();
+            if (glow) {
+                // halo suave del color del atardecer
+                targetCtx.globalAlpha = 0.28 + 0.12 * Math.sin(now * 0.005);
+                targetCtx.fillStyle = glow;
+                targetCtx.beginPath();
+                targetCtx.arc(cx, cy, cell * 0.55, 0, Math.PI * 2);
+                targetCtx.fill();
+                targetCtx.globalAlpha = 1;
+            }
+            targetCtx.imageSmoothingEnabled = false;
+            targetCtx.drawImage(fruitSprite(food.kind, pal), cx - size / 2, cy - size / 2, size, size);
+            if (glow) drawSparkles(cx, cy, cell, now, glow, targetCtx);
+            targetCtx.restore();
+            return;
+        }
 
         const breathe = 1 + Math.sin(now * 0.0045) * 0.075;
         const spriteSize = cell * 0.84 * breathe;
@@ -665,7 +1025,71 @@
         targetCtx.restore();
     }
 
-    function drawSnake(snapshot, cell, t, targetCtx = ctx, pal = themeColors) {
+    // ---------------- Bloques (Extremo) ----------------
+    function drawObstacles(list, cell, now, targetCtx = ctx) {
+        if (!list || !list.length) return;
+        for (const o of list) {
+            const age = o.born ? now - o.born : 9999;
+            const drop = age < 260 ? 1 - age / 260 : 0;           // cae desde arriba
+            const warn = age < 1500 ? 0.5 + 0.5 * Math.sin(age * 0.025) : 0; // parpadeo rojo al aparecer
+            const x = o.x * cell, y = o.y * cell - drop * cell * 1.4;
+            const pad = cell * 0.06, s = cell - pad * 2;
+            targetCtx.save();
+            targetCtx.globalAlpha = 1 - drop * 0.6;
+            if (warn > 0) {
+                targetCtx.fillStyle = `rgba(239, 68, 68, ${0.25 + warn * 0.35})`;
+                targetCtx.fillRect(o.x * cell - cell * 0.12, o.y * cell - cell * 0.12, cell * 1.24, cell * 1.24);
+            }
+            // piedra con bisel pixel
+            targetCtx.fillStyle = "#1e1b2e";
+            targetCtx.fillRect(x + pad, y + pad, s, s);
+            targetCtx.fillStyle = "#57534e";
+            targetCtx.fillRect(x + pad * 2, y + pad * 2, s - pad * 2, s - pad * 2);
+            targetCtx.fillStyle = "#78716c";
+            targetCtx.fillRect(x + pad * 2, y + pad * 2, s - pad * 2, s * 0.18);
+            targetCtx.fillRect(x + pad * 2, y + pad * 2, s * 0.18, s - pad * 2);
+            targetCtx.fillStyle = "#292524";
+            targetCtx.fillRect(x + pad * 2, y + s - s * 0.12, s - pad * 2, s * 0.12);
+            // grietas
+            targetCtx.fillStyle = "#292524";
+            const u = s / 8;
+            targetCtx.fillRect(x + pad + 3 * u, y + pad + 2 * u, u, u * 2);
+            targetCtx.fillRect(x + pad + 4 * u, y + pad + 4 * u, u * 2, u);
+            targetCtx.fillRect(x + pad + 2 * u, y + pad + 5 * u, u, u);
+            // pinchos rojos en las esquinas: avisan de que mata
+            targetCtx.fillStyle = "#ef4444";
+            const k = Math.max(1, u * 0.9);
+            targetCtx.fillRect(x + pad, y + pad, k, k);
+            targetCtx.fillRect(x + pad + s - k, y + pad, k, k);
+            targetCtx.fillRect(x + pad, y + pad + s - k, k, k);
+            targetCtx.fillRect(x + pad + s - k, y + pad + s - k, k, k);
+            targetCtx.restore();
+        }
+    }
+
+    // ---------------- Colores con identidad de segmento (patrones de la skin) ----------------
+    const rgbOf = (str) => {
+        if (str.startsWith("#")) return parseHex(str);
+        const m = str.match(/\d+(\.\d+)?/g);
+        return m ? [Number(m[0]), Number(m[1]), Number(m[2])] : [16, 185, 129];
+    };
+    const rgbStr = (c) => `rgb(${c[0] | 0}, ${c[1] | 0}, ${c[2] | 0})`;
+
+    function segmentColor(ratio, id, pal, now) {
+        const base = snakeColorAt(ratio, pal);
+        switch (pal.pattern) {
+            case "rayas":
+                return id % 2 === 0 ? rgbStr(mixRgb(rgbOf(base), [0, 0, 0], 0.28)) : base;
+            case "arcoiris": {
+                const hue = ((id * 26 + now * 0.06) % 360 + 360) % 360;
+                return `hsl(${hue}, 82%, ${58 - ratio * 14}%)`;
+            }
+            default:
+                return base;
+        }
+    }
+
+    function drawSnake(snapshot, cell, t, targetCtx = ctx, pal = themeColors, now = performance.now()) {
         const curr = snapshot.snake;
         const prev = snapshot.prevSnake;
         if (!curr || curr.length === 0) return;
@@ -709,11 +1133,13 @@
         const halfSeg = segSize / 2;
         const radius = segSize * 0.24;
 
+        const moves = snapshot.moves || 0;
         // Dibujar tramos continuos de cola hacia cabeza
         for (let i = points.length - 2; i >= 0; i--) {
             const a = points[i];
             const b = points[i + 1];
             const ratio = points.length <= 2 ? 0.15 : i / (points.length - 2);
+            const segId = moves - (i + 1); // fijo para cada trozo de cuerpo aunque avance
 
             const ax = (a.x + 0.5) * cell;
             const ay = (a.y + 0.5) * cell;
@@ -725,15 +1151,40 @@
             const width = Math.abs(ax - bx) + segSize;
             const height = Math.abs(ay - by) + segSize;
 
-            targetCtx.fillStyle = snakeColorAt(ratio, pal);
+            targetCtx.fillStyle = segmentColor(ratio, segId, pal, now);
             drawRoundedRect(minX, minY, width, height, radius, targetCtx);
+            if (pal.pattern === "puntos" && segId % 3 === 0 && i > 0) {
+                targetCtx.fillStyle = "rgba(255, 255, 255, 0.55)";
+                targetCtx.beginPath();
+                targetCtx.arc(bx, by, segSize * 0.17, 0, Math.PI * 2);
+                targetCtx.fill();
+            }
+        }
+
+        // El "trago": un bulto que baja de la cabeza a la cola después de comer
+        const gulpTick = Math.max(40, snapshot.tickMs || 120);
+        for (const at of snapshot.gulps || []) {
+            const pos = (now - at) / gulpTick;
+            if (pos < 0.4 || pos > points.length - 1) continue;
+            const k = Math.floor(pos), f = pos - k;
+            const a = points[k], b = points[Math.min(points.length - 1, k + 1)];
+            const gx = (a.x + (b.x - a.x) * f + 0.5) * cell;
+            const gy = (a.y + (b.y - a.y) * f + 0.5) * cell;
+            const ratio = points.length <= 1 ? 0 : pos / (points.length - 1);
+            targetCtx.fillStyle = segmentColor(ratio, moves - k, pal, now);
+            targetCtx.beginPath();
+            targetCtx.arc(gx, gy, segSize * 0.62 * (1 - ratio * 0.25), 0, Math.PI * 2);
+            targetCtx.fill();
         }
 
         // Cabeza ligeramente más brillante con brillo sutil y ojitos
         const head = points[0];
         const hx = (head.x + 0.5) * cell;
         const hy = (head.y + 0.5) * cell;
-        const headSize = segSize * 1.04;
+        // Bocado: la cabeza se hincha un instante al comer
+        const sinceEat = snapshot.lastEatAt ? now - snapshot.lastEatAt : 9999;
+        const chomp = sinceEat < 160 ? Math.sin((sinceEat / 160) * Math.PI) * 0.18 : 0;
+        const headSize = segSize * 1.04 * (1 + chomp);
         const halfHead = headSize / 2;
 
         targetCtx.save();
@@ -743,10 +1194,117 @@
         drawRoundedRect(hx - halfHead, hy - halfHead, headSize, headSize, radius * 1.15, targetCtx);
         targetCtx.restore();
 
-        drawEyes(hx, hy, headSize, snapshot.dir || { dx: 1, dy: 0 }, targetCtx);
+        const dir = snapshot.dir || { dx: 1, dy: 0 };
+
+        // Boca: se abre al acercarse a la fruta (si la tiene justo delante)
+        const food = snapshot.food;
+        if (food) {
+            const ahead = dir.dx !== 0
+                ? (Math.abs(food.y - head.y) < 0.5 ? (food.x - head.x) * dir.dx : -1)
+                : (Math.abs(food.x - head.x) < 0.5 ? (food.y - head.y) * dir.dy : -1);
+            const open = ahead > 0 && ahead <= 2.8 ? Math.min(1, (2.8 - ahead) / 1.6) : 0;
+            if (open > 0.02) drawMouth(hx, hy, headSize, dir, open, targetCtx);
+        }
+
+        drawEyes(hx, hy, headSize, dir, targetCtx, pal.eyes || "clasicos", chomp > 0.05);
+        drawAccessory(hx, hy, headSize, dir, pal.accessory || "ninguno", targetCtx);
     }
 
-    function drawEyes(hx, hy, headSize, dir, targetCtx = ctx) {
+    function drawMouth(hx, hy, headSize, dir, open, targetCtx) {
+        const dx = dir.dx || 0, dy = dir.dy || 0;
+        const px = -dy, py = dx;
+        const tipX = hx + dx * headSize * 0.54, tipY = hy + dy * headSize * 0.54;
+        const back = headSize * (0.2 + open * 0.24);
+        const half = headSize * 0.42 * open;
+        targetCtx.save();
+        targetCtx.fillStyle = "#3b0d1a";
+        targetCtx.beginPath();
+        targetCtx.moveTo(tipX + px * half, tipY + py * half);
+        targetCtx.lineTo(tipX - dx * back, tipY - dy * back);
+        targetCtx.lineTo(tipX - px * half, tipY - py * half);
+        targetCtx.closePath();
+        targetCtx.fill();
+        // lengüita
+        if (open > 0.5) {
+            targetCtx.strokeStyle = "#f43f5e";
+            targetCtx.lineWidth = Math.max(1, headSize * 0.06);
+            targetCtx.beginPath();
+            targetCtx.moveTo(tipX - dx * back * 0.6, tipY - dy * back * 0.6);
+            targetCtx.lineTo(tipX + dx * headSize * 0.12 * open, tipY + dy * headSize * 0.12 * open);
+            targetCtx.stroke();
+        }
+        targetCtx.restore();
+    }
+
+    // Accesorios (skin): se dibujan sobre la cabeza
+    function drawAccessory(hx, hy, size, dir, kind, c) {
+        if (!kind || kind === "ninguno") return;
+        const u = size / 10;
+        c.save();
+        switch (kind) {
+            case "corona": {
+                const y0 = hy - size * 0.5 - u * 3.2, x0 = hx - u * 3.5;
+                c.fillStyle = "#facc15";
+                c.fillRect(x0, y0 + u * 2, u * 7, u * 2.2);
+                c.fillRect(x0, y0, u * 1.4, u * 2.2);
+                c.fillRect(x0 + u * 2.8, y0 - u * 0.8, u * 1.4, u * 3);
+                c.fillRect(x0 + u * 5.6, y0, u * 1.4, u * 2.2);
+                c.fillStyle = "#ef4444";
+                c.fillRect(x0 + u * 3.1, y0 + u * 2.4, u * 0.9, u * 0.9);
+                c.fillStyle = "#a16207";
+                c.fillRect(x0, y0 + u * 3.6, u * 7, u * 0.6);
+                break;
+            }
+            case "mono": {
+                const x0 = hx - size * 0.34, y0 = hy - size * 0.52;
+                c.fillStyle = "#ec4899";
+                c.beginPath();
+                c.moveTo(x0, y0); c.lineTo(x0 - u * 2.6, y0 - u * 1.8); c.lineTo(x0 - u * 2.6, y0 + u * 1.8); c.closePath();
+                c.moveTo(x0, y0); c.lineTo(x0 + u * 2.6, y0 - u * 1.8); c.lineTo(x0 + u * 2.6, y0 + u * 1.8); c.closePath();
+                c.fill();
+                c.fillStyle = "#fbcfe8";
+                c.fillRect(x0 - u * 0.7, y0 - u * 0.7, u * 1.4, u * 1.4);
+                break;
+            }
+            case "gorro": {
+                const y0 = hy - size * 0.36;
+                c.fillStyle = "#dc2626";
+                c.beginPath();
+                c.arc(hx, y0, size * 0.36, Math.PI, 0);
+                c.fill();
+                c.fillStyle = "#f8fafc";
+                c.fillRect(hx - size * 0.4, y0 - u * 0.2, size * 0.8, u * 1.4);
+                c.beginPath();
+                c.arc(hx, y0 - size * 0.38, u * 1.3, 0, Math.PI * 2);
+                c.fill();
+                break;
+            }
+            case "lentes": {
+                const dx = dir.dx || 0, dy = dir.dy || 0;
+                const px = -dy, py = dx;
+                const fx = hx + dx * size * 0.17, fy = hy + dy * size * 0.17;
+                const side = size * 0.21, r = size * 0.17;
+                c.fillStyle = "#0b1120";
+                for (const sgn of [1, -1]) {
+                    c.beginPath();
+                    c.arc(fx + px * side * sgn, fy + py * side * sgn, r, 0, Math.PI * 2);
+                    c.fill();
+                }
+                c.strokeStyle = "#0b1120";
+                c.lineWidth = Math.max(1, u * 0.8);
+                c.beginPath();
+                c.moveTo(fx + px * side, fy + py * side);
+                c.lineTo(fx - px * side, fy - py * side);
+                c.stroke();
+                c.fillStyle = "rgba(255, 255, 255, 0.7)";
+                for (const sgn of [1, -1]) c.fillRect(fx + px * side * sgn - r * 0.45, fy + py * side * sgn - r * 0.5, r * 0.4, r * 0.3);
+                break;
+            }
+        }
+        c.restore();
+    }
+
+    function drawEyes(hx, hy, headSize, dir, targetCtx = ctx, style = "clasicos", blink = false) {
         const dx = dir.dx || 0;
         const dy = dir.dy || 0;
 
@@ -765,17 +1323,52 @@
         const rightEyeX = hx + dx * forward - perpX * side;
         const rightEyeY = hy + dy * forward - perpY * side;
 
+        // Felices (^ ^) o al tragar: ojitos cerrados en arco
+        if (style === "felices" || blink) {
+            targetCtx.strokeStyle = themeColors.eyePupil;
+            targetCtx.lineWidth = Math.max(1.2, eyeRadius * 0.55);
+            targetCtx.lineCap = "round";
+            const ang = Math.atan2(dy, dx);
+            for (const [ex, ey] of [[leftEyeX, leftEyeY], [rightEyeX, rightEyeY]]) {
+                targetCtx.beginPath();
+                targetCtx.arc(ex - dx * eyeRadius * 0.3, ey - dy * eyeRadius * 0.3, eyeRadius * 0.8, ang - Math.PI / 2.2, ang + Math.PI / 2.2);
+                targetCtx.stroke();
+            }
+            return;
+        }
+
+        const big = style === "kawaii" ? 1.3 : 1;
         targetCtx.fillStyle = themeColors.eyeSclera;
         targetCtx.beginPath();
-        targetCtx.arc(leftEyeX, leftEyeY, eyeRadius, 0, Math.PI * 2);
-        targetCtx.arc(rightEyeX, rightEyeY, eyeRadius, 0, Math.PI * 2);
+        targetCtx.arc(leftEyeX, leftEyeY, eyeRadius * big, 0, Math.PI * 2);
+        targetCtx.arc(rightEyeX, rightEyeY, eyeRadius * big, 0, Math.PI * 2);
         targetCtx.fill();
 
         targetCtx.fillStyle = themeColors.eyePupil;
         targetCtx.beginPath();
-        targetCtx.arc(leftEyeX + dx * pupilShift, leftEyeY + dy * pupilShift, pupilRadius, 0, Math.PI * 2);
-        targetCtx.arc(rightEyeX + dx * pupilShift, rightEyeY + dy * pupilShift, pupilRadius, 0, Math.PI * 2);
+        targetCtx.arc(leftEyeX + dx * pupilShift, leftEyeY + dy * pupilShift, pupilRadius * big * (style === "kawaii" ? 1.25 : 1), 0, Math.PI * 2);
+        targetCtx.arc(rightEyeX + dx * pupilShift, rightEyeY + dy * pupilShift, pupilRadius * big * (style === "kawaii" ? 1.25 : 1), 0, Math.PI * 2);
         targetCtx.fill();
+
+        if (style === "kawaii") {
+            targetCtx.fillStyle = "#ffffff";
+            targetCtx.beginPath();
+            targetCtx.arc(leftEyeX + dx * pupilShift - pupilRadius * 0.4, leftEyeY + dy * pupilShift - pupilRadius * 0.5, pupilRadius * 0.45, 0, Math.PI * 2);
+            targetCtx.arc(rightEyeX + dx * pupilShift - pupilRadius * 0.4, rightEyeY + dy * pupilShift - pupilRadius * 0.5, pupilRadius * 0.45, 0, Math.PI * 2);
+            targetCtx.fill();
+        } else if (style === "enojados") {
+            // cejas inclinadas hacia el centro
+            targetCtx.strokeStyle = themeColors.eyePupil;
+            targetCtx.lineWidth = Math.max(1.2, eyeRadius * 0.5);
+            targetCtx.lineCap = "round";
+            for (const [ex, ey, sgn] of [[leftEyeX, leftEyeY, 1], [rightEyeX, rightEyeY, -1]]) {
+                const bx = ex - dx * eyeRadius * 1.1, by = ey - dy * eyeRadius * 1.1;
+                targetCtx.beginPath();
+                targetCtx.moveTo(bx + perpX * sgn * eyeRadius, by + perpY * sgn * eyeRadius);
+                targetCtx.lineTo(bx - perpX * sgn * eyeRadius + dx * eyeRadius * 0.7, by - perpY * sgn * eyeRadius + dy * eyeRadius * 0.7);
+                targetCtx.stroke();
+            }
+        }
     }
 
     function updateAndDrawParticles(targetCtx = ctx, targetParticles = particles) {
@@ -898,10 +1491,11 @@
             if (visShift !== 0) {
                 ctx.translate(-visShift * cell, -visShift * cell);
             }
+            drawObstacles(currentSnapshot.obstacles, cell, now);
             if (currentSnapshot.state !== "Victoria") {
-                drawApple(currentSnapshot.food, cell, now);
+                drawApple(currentSnapshot.food, cell, now, ctx, currentSnapshot.points || 0);
             }
-            drawSnake(currentSnapshot, cell, t);
+            drawSnake(currentSnapshot, cell, t, ctx, skinPalette(), now);
             ctx.restore();
             updateAndDrawParticles();
             const myPoints = engine.enabled ? engine.points : 0;
@@ -1070,6 +1664,8 @@
             snap: null,
             receivedAt: 0,
             particles: [],
+            gulps: [],
+            lastEatAt: 0,
             cam: { cols: 20, fromCols: 20, targetCols: 20, shift: 0, fromShift: 0, zoomStart: 0 }
         }
     };
@@ -1269,6 +1865,10 @@
             s: flat(engine.snake),
             ps: flat(engine.prevSnake),
             f: [engine.food.x, engine.food.y],
+            fk: engine.food.kind,
+            o: flat(engine.obstacles),
+            mv: engine.moves,
+            sk: [skin.pattern, skin.eyes, skin.accessory],
             d: [engine.dir.dx, engine.dir.dy],
             st: engine.state,
             t: engine.inWallGrace ? Math.max(engine.tickMs, 115) : engine.tickMs,
@@ -1338,7 +1938,12 @@
             rows: m.r || 20,
             snake: unflat(m.s),
             prevSnake: unflat(m.ps),
-            food: { x: m.f?.[0] ?? 0, y: m.f?.[1] ?? 0 },
+            food: { x: m.f?.[0] ?? 0, y: m.f?.[1] ?? 0, kind: m.fk || "cereza" },
+            obstacles: unflat(m.o),
+            moves: m.mv || 0,
+            gulps: r.gulps,
+            lastEatAt: r.lastEatAt,
+            pal: { ...RIVAL_PALETTE, pattern: m.sk?.[0] || "liso", eyes: m.sk?.[1] || "clasicos", accessory: m.sk?.[2] || "ninguno" },
             dir: { dx: m.d?.[0] ?? 1, dy: m.d?.[1] ?? 0 },
             state: m.st === "Jugando" && m.fz ? "Pausado" : m.st,
             tickMs: m.t || 135,
@@ -1358,6 +1963,11 @@
             }
         }
 
+        if (m.e) {
+            r.gulps.push(now);
+            if (r.gulps.length > 6) r.gulps.shift();
+            r.lastEatAt = now;
+        }
         if (m.e && r.canvas) {
             const dpr = window.devicePixelRatio || 1;
             const cell = (r.canvas.width / dpr) / (cam.cols || snap.cols);
@@ -1398,8 +2008,9 @@
         drawGrid(size, cam.cols, cam.cols, r.ctx, size, cam.shift, snap.cols, snap.rows);
         r.ctx.save();
         if (cam.shift !== 0) r.ctx.translate(-cam.shift * cell, -cam.shift * cell);
-        drawApple(snap.food, cell, now, r.ctx);
-        drawSnake(snap, cell, t, r.ctx, RIVAL_PALETTE);
+        drawObstacles(snap.obstacles, cell, now, r.ctx);
+        drawApple(snap.food, cell, now, r.ctx, snap.points || 0);
+        drawSnake(snap, cell, t, r.ctx, snap.pal || RIVAL_PALETTE, now);
         r.ctx.restore();
         updateAndDrawParticles(r.ctx, r.particles);
         drawWeather(r.ctx, size, size, weatherRival, sceneOf(snap.points || 0), now, snap.points || 0);
@@ -1451,6 +2062,68 @@
         if ((e.key === "f" || e.key === "F") && !e.repeat) toggleArenaFs();
         else if (e.key === "Escape" && pseudoFs) toggleArenaFs();
     }
+
+    // ---------------- Vista previa de la skin (modal de personalización) ----------------
+    const preview = { canvas: null, ctx: null, raf: null, skin: null, start: 0 };
+    function previewFrame(now) {
+        preview.raf = requestAnimationFrame(previewFrame);
+        const cv = preview.canvas;
+        if (!cv || !preview.ctx) return;
+        const dpr = window.devicePixelRatio || 1;
+        const w = cv.clientWidth || 300, h = cv.clientHeight || 140;
+        if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+        const c = preview.ctx;
+        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+        c.clearRect(0, 0, w, h);
+        const cols = 14, cell = w / cols, rows = Math.max(4, Math.floor(h / cell));
+        if (!themeColors.eyeSclera) readThemeColors();
+        // fondo con cuadrícula
+        c.fillStyle = "rgba(7, 11, 20, 0.55)";
+        c.fillRect(0, 0, w, h);
+        c.strokeStyle = "rgba(148, 163, 184, 0.08)";
+        c.beginPath();
+        for (let x = 1; x < cols; x++) { c.moveTo(Math.floor(x * cell) + 0.5, 0); c.lineTo(Math.floor(x * cell) + 0.5, h); }
+        for (let y = 1; y < rows + 1; y++) { c.moveTo(0, Math.floor(y * cell) + 0.5); c.lineTo(w, Math.floor(y * cell) + 0.5); }
+        c.stroke();
+        // La culebra recorre la fila, abre la boca y se come la manzana (se ve el trago)
+        const midY = Math.floor(rows / 2);
+        const tick = 170, len = 6, foodX = cols - 4, cycle = cols + len;
+        const elapsed = now - preview.start;
+        const step = Math.floor(elapsed / tick), t = (elapsed % tick) / tick;
+        const headX = (step % cycle) - 1;
+        const cycleStart = preview.start + (step - (step % cycle)) * tick;
+        const body = [], prev = [];
+        for (let i = 0; i < len; i++) {
+            body.push({ x: headX - i, y: midY });
+            prev.push({ x: headX - 1 - i, y: midY });
+        }
+        const eaten = headX >= foodX;
+        const eatAt = cycleStart + (foodX + 1) * tick;
+        drawApple(eaten ? null : { x: foodX, y: midY, kind: "manzana" }, cell, now, c, 60 + (Math.floor(step / cycle) % 8) * 5);
+        drawSnake({
+            snake: body, prevSnake: prev, dir: { dx: 1, dy: 0 }, moves: step, tickMs: tick,
+            food: eaten ? null : { x: foodX, y: midY }, gulps: eaten ? [eatAt] : [], lastEatAt: eaten ? eatAt : 0
+        }, cell, t, c, skinPalette(preview.skin || skin), now);
+    }
+
+    window.snakeSkin = {
+        preview(canvasEl, json) {
+            this.stop();
+            preview.canvas = canvasEl;
+            preview.ctx = canvasEl?.getContext("2d") || null;
+            preview.start = performance.now();
+            this.update(json);
+            preview.raf = requestAnimationFrame(previewFrame);
+        },
+        update(json) {
+            try { preview.skin = sanitizeSkin(typeof json === "string" ? JSON.parse(json) : json); } catch { }
+        },
+        stop() {
+            if (preview.raf) cancelAnimationFrame(preview.raf);
+            preview.raf = null;
+            preview.canvas = preview.ctx = null;
+        }
+    };
 
     window.snakeGame = {
         init(canvasElement, wrapperElement, netRef) {
@@ -1517,6 +2190,26 @@
 
         setModalOpen(isOpen) {
             engine.modalOpen = !!isOpen;
+        },
+
+        // Solo para pruebas: localStorage.snake_debug = "1"
+        _debug() {
+            try { if (localStorage.getItem("snake_debug") !== "1") return null; } catch { return null; }
+            return { engine, turn: (d) => enqueueEngineDirection(d) };
+        },
+
+        // ---- Personalización ----
+        getSkin() {
+            return JSON.stringify(skin);
+        },
+        setSkin(json) {
+            try { skin = sanitizeSkin(typeof json === "string" ? JSON.parse(json) : json); } catch { return JSON.stringify(skin); }
+            try { localStorage.setItem(SKIN_KEY, JSON.stringify(skin)); } catch { }
+            applySkinCssVar();
+            return JSON.stringify(skin);
+        },
+        skinOptions() {
+            return JSON.stringify({ presets: SKIN_PRESETS, patterns: SKIN_PATTERNS, eyes: SKIN_EYES, accessories: SKIN_ACCESSORIES });
         },
 
         // ---- Online ----
