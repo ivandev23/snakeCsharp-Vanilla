@@ -241,7 +241,7 @@
     --accent-card: var(--player);
     --scene: var(--sc-0);
     width: 100%;
-    max-width: 720px;
+    max-width: max(var(--board-w, 720px), min(100%, 340px));
     box-sizing: border-box;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -479,7 +479,7 @@
 
 .bm-arena[data-fs] .arena-card {
     flex: none;
-    max-width: min(720px, 100%);
+    max-width: max(var(--board-w, 720px), min(100%, 340px));
     background: rgba(7, 11, 20, 0.88);
     color: #f1f5f9;
 }

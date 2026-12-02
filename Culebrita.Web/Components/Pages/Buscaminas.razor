@@ -21,15 +21,21 @@
             </div>
             <h1 class="brand-title">Buscaminas</h1>
         </div>
-        <nav class="bm-topbar-actions">
-            <a href="/jugar" class="btn-secondary compact-btn" title="Culebrita">
+        <nav class="games-nav" aria-label="Juegos">
+            <a href="/jugar" class="games-nav-link" title="Culebrita">
                 <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#snake")" /></svg>
                 <span>Culebrita</span>
             </a>
-            <a href="/tenis" class="btn-secondary compact-btn" title="Tenis">
+            <a href="/tenis" class="games-nav-link" title="Tenis">
                 <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#tennis")" /></svg>
                 <span>Tenis</span>
             </a>
+            <a href="/buscaminas" class="games-nav-link active" aria-current="page" title="Buscaminas">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#mine")" /></svg>
+                <span>Buscaminas</span>
+            </a>
+        </nav>
+        <div class="bm-topbar-actions">
             <a href="/perfil" class="icon-btn" title="Mi perfil" aria-label="Mi perfil">
                 <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#user")" /></svg>
             </a>
@@ -39,7 +45,7 @@
             <button type="button" class="icon-btn" @onclick="AlternarTemaAsync" title="Cambiar tema" aria-label="Cambiar entre modo claro y oscuro">
                 <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#{(_esModoOscuro ? "sun" : "moon")}")" /></svg>
             </button>
-        </nav>
+        </div>
     </header>
 
     <div class="bm-shell">
@@ -257,7 +263,7 @@
                 <span class="section-label">Modo</span>
                 <div class="pill-grid two">
                     <button type="button" class="pill-btn @(_modo == "solo" ? "active" : "")" @onclick='() => CambiarModoAsync("solo")'>Solo</button>
-                    <button type="button" class="pill-btn @(_modo == "online" ? "active" : "")" @onclick='() => CambiarModoAsync("online")'>Online 1 vs 1</button>
+                    <button type="button" class="pill-btn @(_modo == "online" ? "active" : "")" @onclick='() => CambiarModoAsync("online")'>Online 1v1</button>
                 </div>
             </div>
 

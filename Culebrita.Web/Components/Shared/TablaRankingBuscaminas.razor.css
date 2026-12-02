@@ -4,8 +4,34 @@
 }
 
 .bm-rank-tabs .pill-btn {
-    padding: 0.4rem 0.7rem;
+    padding: 0.42rem 0.75rem;
+    border-radius: 4px;
+    border: 2px solid var(--pixel-border-strong);
+    background: var(--bg-card-subtle);
+    color: var(--text-primary);
+    font-family: "Silkscreen", monospace;
     font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    cursor: pointer;
+    box-shadow: 0 3px 0 var(--pixel-shadow), inset 0 2px 0 var(--pixel-bevel);
+    transition: transform 0.08s steps(2), box-shadow 0.08s steps(2), border-color 0.15s ease, background 0.15s ease;
+}
+
+.bm-rank-tabs .pill-btn:hover {
+    border-color: var(--accent-strong);
+}
+
+.bm-rank-tabs .pill-btn.active {
+    background: rgba(16, 185, 129, 0.22);
+    border-color: var(--accent-strong);
+    color: var(--accent-strong);
+}
+
+.bm-rank-tabs .pill-btn:active {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 var(--pixel-shadow);
 }
 
 .bm-head,

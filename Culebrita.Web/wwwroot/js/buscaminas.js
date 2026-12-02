@@ -328,6 +328,8 @@
         if (v.frame) {
             v.frame.style.width = `${w}px`;
             v.frame.style.height = `${h}px`;
+            // La tarjeta del jugador toma el ancho del tablero
+            v.frame.closest(".arena-player")?.style.setProperty("--board-w", `${w}px`);
         }
         v.ctx = v.canvas.getContext("2d");
         v.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -363,19 +365,45 @@
         }
     }
 
+    function roundRect(c, x, y, w, h, r) {
+        c.beginPath();
+        c.moveTo(x + r, y);
+        c.arcTo(x + w, y, x + w, y + h, r);
+        c.arcTo(x + w, y + h, x, y + h, r);
+        c.arcTo(x, y + h, x, y, r);
+        c.arcTo(x, y, x + w, y, r);
+        c.closePath();
+    }
+
+    // Casilla tapada: bloque pixel con bisel suave (sin rayas) y una junta oscura entre casillas
     function drawTile(c, x, y, s, base, hover, pressed) {
-        const b = hover ? mix(base, [255, 255, 255], 0.12) : base;
-        const bev = Math.max(2, Math.round(s / 9));
-        c.fillStyle = css(pressed ? mix(b, [0, 0, 0], 0.18) : b);
-        c.fillRect(x + 1, y + 1, s - 2, s - 2);
-        if (!pressed) {
-            c.fillStyle = css(mix(b, [255, 255, 255], 0.28));
-            c.fillRect(x + 1, y + 1, s - 2, bev);
-            c.fillRect(x + 1, y + 1, bev, s - 2);
-            c.fillStyle = css(mix(b, [0, 0, 0], 0.38));
-            c.fillRect(x + 1, y + s - 1 - bev, s - 2, bev);
-            c.fillRect(x + s - 1 - bev, y + 1, bev, s - 2);
+        const b = hover ? mix(base, [255, 255, 255], 0.16) : base;
+        const g = Math.max(1, Math.round(s / 22));          // junta
+        const r = Math.max(1.5, s / 7);
+        const ix = x + g, iy = y + g, is = s - g * 2;
+        c.fillStyle = css(mix(base, [6, 10, 18], 0.72));
+        c.fillRect(x, y, s, s);
+        if (pressed) {
+            c.fillStyle = css(mix(b, [0, 0, 0], 0.22));
+            roundRect(c, ix, iy, is, is, r);
+            c.fill();
+            return;
         }
+        // sombra inferior (da volumen)
+        c.fillStyle = css(mix(b, [0, 0, 0], 0.42));
+        roundRect(c, ix, iy, is, is, r);
+        c.fill();
+        // cara superior con degradado vertical
+        const grad = c.createLinearGradient(0, iy, 0, iy + is);
+        grad.addColorStop(0, css(mix(b, [255, 255, 255], 0.2)));
+        grad.addColorStop(1, css(mix(b, [0, 0, 0], 0.08)));
+        c.fillStyle = grad;
+        roundRect(c, ix, iy, is, is - Math.max(2, s / 9), r);
+        c.fill();
+        // brillo pixel en la esquina
+        const px = Math.max(1.5, s / 10);
+        c.fillStyle = "rgba(255, 255, 255, 0.28)";
+        c.fillRect(ix + r * 0.7, iy + r * 0.55, px * 1.6, px * 0.8);
     }
 
     function drawFlag(c, x, y, s, now, wrong) {
