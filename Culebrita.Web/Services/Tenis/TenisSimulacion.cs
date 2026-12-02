@@ -162,7 +162,7 @@ public sealed class TenisSimulacion
 
         p.X = x;
         p.Y = y;
-        p.VX = sacando ? 0 : Math.Clamp(vx, -1.6, 1.6);
+        p.VX = Math.Clamp(vx, -1.6, 1.6); // al saque también: así el rival la ve dar pasos
         p.VY = sacando ? 0 : Math.Clamp(vy, -1.3, 1.3);
         if (sacando) B.X = p.X;
     }

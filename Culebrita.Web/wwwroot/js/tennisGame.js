@@ -1017,6 +1017,18 @@
         spawnDust(b.x, b.y, isSmash ? "#ffe66d" : "#a7f3d0", isSmash ? 7 : 4);
     }
 
+    // Al saque solo se desliza de lado, pero con la misma animación de pasos que al correr
+    function updateServerSlide(p, dx, dt) {
+        const SPEED = 1.1;
+        const nx = Math.max(-0.92, Math.min(0.92, p.x + dx * dt * SPEED));
+        p.vx = Math.abs(nx - p.x) > 1e-6 ? dx * SPEED : 0; // contra el borde no "camina"
+        p.vy = 0;
+        p.x = nx;
+        if (Math.abs(p.vx) > 0.08) p.animTimer += dt * 13;
+        else p.animTimer = 0;
+        if (p.swingTimer > 0) p.swingTimer = Math.max(0, p.swingTimer - dt);
+    }
+
     function updatePlayer(p, dx, dy, dt, minY, maxY) {
         const speedX = 1.48;
         const speedY = 1.15;
@@ -1680,10 +1692,8 @@
             me.vx = 0; me.vy = 0; me.animTimer = 0;
             if (me.swingTimer > 0) me.swingTimer = Math.max(0, me.swingTimer - dt);
         } else if (ph === "serve_wait" && state.server === 1) {
-            me.x = clamp(me.x + dx * dt * 1.1, -0.92, 0.92);
-            me.vx = 0; me.vy = 0;
+            updateServerSlide(me, dx, dt);
             b.x = me.x;
-            if (me.swingTimer > 0) me.swingTimer = Math.max(0, me.swingTimer - dt);
         } else {
             updatePlayer(me, dx, dy, dt, 0.18, 1.12);
         }
@@ -1831,7 +1841,7 @@
             const { dx: p1Dx, dy: p1Dy } = readLocalMove();
 
             if (state.phase === "serve_wait" && state.server === 1) {
-                state.p1.x = Math.max(-0.92, Math.min(0.92, state.p1.x + p1Dx * dt * 1.1));
+                updateServerSlide(state.p1, p1Dx, dt);
                 state.ball.x = state.p1.x;
             } else if (state.phase !== "idle" && state.phase !== "gameover") {
                 updatePlayer(state.p1, p1Dx, p1Dy, dt, 0.18, 1.12);
@@ -1844,7 +1854,7 @@
                 if (keys.has("ArrowUp")) p2Dy -= 1;
                 if (keys.has("ArrowDown")) p2Dy += 1;
                 if (state.phase === "serve_wait" && state.server === 2) {
-                    state.p2.x = Math.max(-0.92, Math.min(0.92, state.p2.x + p2Dx * dt * 1.1));
+                    updateServerSlide(state.p2, p2Dx, dt);
                     state.ball.x = state.p2.x;
                 } else if (state.phase !== "idle" && state.phase !== "gameover") {
                     updatePlayer(state.p2, p2Dx, p2Dy, dt, -1.12, -0.18);
@@ -3006,7 +3016,7 @@
                 phase: state.phase,
                 server: state.server,
                 rttMs: Math.round(online.rtt * 1000),
-                me: { x: r3(state.p1.x), y: r3(state.p1.y), points: state.p1.points, games: state.p1.games },
+                me: { x: r3(state.p1.x), y: r3(state.p1.y), vx: r3(state.p1.vx), anim: r3(state.p1.animTimer), points: state.p1.points, games: state.p1.games },
                 rival: { x: r3(state.p2.x), y: r3(state.p2.y), points: state.p2.points, games: state.p2.games },
                 ball: { x: r3(b.x), y: r3(b.y), z: r3(b.z), vy: r3(b.vy), lastHitter: b.lastHitter, bounces: b.bouncesOnSide },
                 drawnBall: (() => { const d = displayBall(); return { x: r3(d.x), y: r3(d.y), z: r3(d.z) }; })(),
