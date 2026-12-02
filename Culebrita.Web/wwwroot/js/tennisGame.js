@@ -2,6 +2,7 @@
     const W = 320;
     const H = 220;
     const PIXEL_SCALE = 2;
+    let renderScale = PIXEL_SCALE; // la demo del inicio dibuja a 1x (pixel art escalado por CSS)
     const GRAVITY = 380;
     const NET_HEIGHT = 11;
 
@@ -251,6 +252,8 @@
     let matchCounter = 0;
     let lastTimerSyncSec = -1;
     let demoMode = false;
+    let heroVisible = true;
+    let heroIo = null;
     let p1DemoServeDelay = 0.55;
 
     const keys = new Set();
@@ -1976,6 +1979,33 @@
         ctx.fillRect(cx - 1 * s, cy - 3 * s, 4 * s, 1 * s);
     }
 
+    const CROWD_H = 44; // la última fila llega hasta y≈41
+    let crowdLayer = null;
+    const CROWD_SHIRTS = ["#ef4444", "#38bdf8", "#facc15", "#a78bfa", "#34d399", "#fb923c", "#f472b6", "#f8fafc"];
+    const CROWD_SKINS = ["#fcd5ce", "#f5c2b6", "#e6b09a"];
+    const CROWD_HAIRS = ["#171322", "#451a03", "#92400e", "#cbd5e1", "#ec4899"];
+
+    function drawCrowd(c, now, cheering) {
+        for (let row = 0; row < 3; row++) {
+            const stepX = 5;
+            const xOffset = (row % 2) * 2;
+            const baseY = 22 + row * 6;
+            for (let sx = 3 + xOffset; sx < W - 4; sx += stepX) {
+                const seed = sx * 13 + row * 37;
+                const jump = cheering
+                    ? Math.round(Math.abs(Math.sin(now * 0.022 + seed * 0.1)) * -2.2)
+                    : ((Math.floor(now / 650) + seed) % 19 === 0 ? -1 : 0);
+                const sy = baseY + jump;
+                c.fillStyle = CROWD_HAIRS[seed % CROWD_HAIRS.length];
+                c.fillRect(sx, sy - 1, 3, 2);
+                c.fillStyle = CROWD_SKINS[seed % CROWD_SKINS.length];
+                c.fillRect(sx, sy + 1, 3, 2);
+                c.fillStyle = CROWD_SHIRTS[seed % CROWD_SHIRTS.length];
+                c.fillRect(sx - 1, sy + 3, 5, 3);
+            }
+        }
+    }
+
     function drawCourt() {
         const theme = COURTS[config.court] || COURTS.grass;
         const isSunset = config.timeOfDay === "sunset";
@@ -2061,31 +2091,27 @@
         ctx.fillRect(0, 27, W, 1);
         ctx.fillRect(0, 34, W, 1);
 
-        const shirts = ["#ef4444", "#38bdf8", "#facc15", "#a78bfa", "#34d399", "#fb923c", "#f472b6", "#f8fafc"];
-        const skins = ["#fcd5ce", "#f5c2b6", "#e6b09a"];
-        const hairs = ["#171322", "#451a03", "#92400e", "#cbd5e1", "#ec4899"];
-
-        for (let row = 0; row < 3; row++) {
-            const stepX = 5;
-            const xOffset = (row % 2) * 2;
-            const baseY = 22 + row * 6;
-            for (let sx = 3 + xOffset; sx < W - 4; sx += stepX) {
-                const seed = sx * 13 + row * 37;
-                const jump = state.crowdJump > 0
-                    ? Math.round(Math.abs(Math.sin(now * 0.022 + seed * 0.1)) * -2.2)
-                    : ((Math.floor(now / 650) + seed) % 19 === 0 ? -1 : 0);
-                const sy = baseY + jump;
-
-                // Pelo/gorra
-                ctx.fillStyle = hairs[seed % hairs.length];
-                ctx.fillRect(sx, sy - 1, 3, 2);
-                // Cabeza
-                ctx.fillStyle = skins[seed % skins.length];
-                ctx.fillRect(sx, sy + 1, 3, 2);
-                // Camiseta
-                ctx.fillStyle = shirts[seed % shirts.length];
-                ctx.fillRect(sx - 1, sy + 3, 5, 3);
+        // Público: cuando nadie celebra, la grada se pinta en una capa aparte que solo se rehace
+        // cada 650 ms (cuando cambia quién salta). Antes eran ~600 rectángulos por fotograma.
+        if (state.crowdJump > 0) {
+            drawCrowd(ctx, now, true);
+        } else {
+            const phase = Math.floor(now / 650);
+            if (!crowdLayer || crowdLayer.phase !== phase || crowdLayer.scale !== renderScale) {
+                if (!crowdLayer || crowdLayer.scale !== renderScale) {
+                    const cv = document.createElement("canvas");
+                    cv.width = W * renderScale;
+                    cv.height = CROWD_H * renderScale;
+                    crowdLayer = { cv, c: cv.getContext("2d"), phase: -1, scale: renderScale };
+                }
+                const c = crowdLayer.c;
+                c.setTransform(1, 0, 0, 1, 0, 0);
+                c.clearRect(0, 0, crowdLayer.cv.width, crowdLayer.cv.height);
+                c.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+                drawCrowd(c, now, false);
+                crowdLayer.phase = phase;
             }
+            ctx.drawImage(crowdLayer.cv, 0, 0, W, CROWD_H);
         }
 
         // 3. Barda del fondo de la cancha
@@ -2589,7 +2615,7 @@
 
     function render() {
         if (!ctx || !state) return;
-        ctx.setTransform(PIXEL_SCALE, 0, 0, PIXEL_SCALE, 0, 0);
+        ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
         ctx.imageSmoothingEnabled = false;
 
         drawCourt();
@@ -2613,6 +2639,12 @@
     }
 
     function loop(now) {
+        // La demo del inicio no trabaja cuando no se ve
+        if (demoMode && !heroVisible) {
+            lastTime = now;
+            rafId = requestAnimationFrame(loop);
+            return;
+        }
         const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
         lastTime = now;
 
@@ -2867,7 +2899,8 @@
                 config = { ...config, ...initialConfig };
             }
 
-            canvas.width = W * PIXEL_SCALE;
+            renderScale = PIXEL_SCALE;
+            canvas.width = W * renderScale;
             canvas.height = H * PIXEL_SCALE;
             ctx = canvas.getContext("2d");
             ctx.setTransform(PIXEL_SCALE, 0, 0, PIXEL_SCALE, 0, 0);
@@ -3113,15 +3146,19 @@
                 jugador1Name: "P1"
             };
 
-            canvas.width = W * PIXEL_SCALE;
-            canvas.height = H * PIXEL_SCALE;
+            renderScale = 1;
+            canvas.width = W * renderScale;
+            canvas.height = H * renderScale;
             ctx = canvas.getContext("2d");
-            ctx.setTransform(PIXEL_SCALE, 0, 0, PIXEL_SCALE, 0, 0);
+            ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
             ctx.imageSmoothingEnabled = false;
 
             state = createInitialState();
             lastTimerSyncSec = -1;
             setupServe();
+            heroVisible = true;
+            heroIo = new IntersectionObserver(([en]) => { heroVisible = en.isIntersecting; });
+            heroIo.observe(canvas);
             lastTime = performance.now();
             rafId = requestAnimationFrame(loop);
         },
@@ -3129,6 +3166,9 @@
         dispose() {
             if (!demoMode) return;
             demoMode = false;
+            heroIo?.disconnect();
+            heroIo = null;
+            heroVisible = true;
             if (rafId !== null) {
                 cancelAnimationFrame(rafId);
                 rafId = null;

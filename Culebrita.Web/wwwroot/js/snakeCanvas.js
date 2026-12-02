@@ -1928,7 +1928,11 @@
         heroCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
+    let heroVisible = true;
+    let heroIo = null;
+
     function heroFrame(now) {
+        if (!heroVisible) { heroLastTick = now; heroRafId = requestAnimationFrame(heroFrame); return; }
         if (heroCtx && heroCanvas) {
             if (now - heroLastTick >= HERO_TICK_MS) {
                 heroLastTick = now;
@@ -1983,6 +1987,9 @@
 
             heroResizeObs = new ResizeObserver(() => heroResize());
             if (heroWrapper) heroResizeObs.observe(heroWrapper);
+            heroVisible = true;
+            heroIo = new IntersectionObserver(([en]) => { heroVisible = en.isIntersecting; });
+            heroIo.observe(heroWrapper || heroCanvas);
 
             heroLastTick = performance.now();
             heroRafId = requestAnimationFrame(heroFrame);
@@ -1997,6 +2004,8 @@
                 heroResizeObs.disconnect();
                 heroResizeObs = null;
             }
+            heroIo?.disconnect();
+            heroIo = null;
             heroCanvas = null;
             heroCtx = null;
             heroWrapper = null;

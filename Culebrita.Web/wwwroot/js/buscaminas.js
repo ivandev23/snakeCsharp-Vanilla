@@ -376,7 +376,60 @@
     }
 
     // Casilla tapada: bloque pixel con bisel suave (sin rayas) y una junta oscura entre casillas
+    // Caché de sprites: cada casilla se dibuja una vez por (color, tamaño, estado) y luego
+    // solo se copia con drawImage. Antes eran un degradado y tres rutas por casilla y fotograma.
+    const SPRITE_DPR = () => Math.min(2, window.devicePixelRatio || 1);
+    const tileCache = new Map();
+    const numCache = new Map();
+    function cachePut(map, key, value) {
+        if (map.size > 96) map.delete(map.keys().next().value); // la transición de color genera claves nuevas
+        map.set(key, value);
+        return value;
+    }
+
+    function tileSprite(base, s, variant) {
+        const q = (n) => Math.round(n / 2) * 2; // menos claves durante la transición de color
+        const key = `${q(base[0])},${q(base[1])},${q(base[2])}|${s}|${variant}`;
+        let spr = tileCache.get(key);
+        if (spr) return spr;
+        const dpr = SPRITE_DPR();
+        spr = document.createElement("canvas");
+        spr.width = spr.height = Math.max(1, Math.ceil(s * dpr));
+        const sc = spr.getContext("2d");
+        sc.scale(dpr, dpr);
+        drawTileRaw(sc, 0, 0, s, base, variant === 1, variant === 2);
+        return cachePut(tileCache, key, spr);
+    }
+
     function drawTile(c, x, y, s, base, hover, pressed) {
+        const size = Math.max(1, Math.round(s));
+        c.drawImage(tileSprite(base, size, hover ? 1 : pressed ? 2 : 0), x, y, s, s);
+    }
+
+    function numSprite(n, s) {
+        const key = `${n}|${s}`;
+        let spr = numCache.get(key);
+        if (spr) return spr;
+        const dpr = SPRITE_DPR();
+        spr = document.createElement("canvas");
+        spr.width = spr.height = Math.max(1, Math.ceil(s * dpr));
+        const c = spr.getContext("2d");
+        c.scale(dpr, dpr);
+        c.font = `${Math.max(8, Math.round(s * 0.5))}px "Press Start 2P", monospace`;
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        const sh = Math.max(1, s / 16);
+        c.fillStyle = "#0b1120";
+        c.fillText(String(n), s / 2 + sh, s / 2 + sh + 1);
+        c.fillStyle = NUM_COLORS[n];
+        c.fillText(String(n), s / 2, s / 2 + 1);
+        return cachePut(numCache, key, spr);
+    }
+
+    // La fuente pixel puede llegar después: los números se rehacen con ella
+    document.fonts?.ready?.then(() => numCache.clear()).catch(() => {});
+
+    function drawTileRaw(c, x, y, s, base, hover, pressed) {
         const b = hover ? mix(base, [255, 255, 255], 0.16) : base;
         const g = Math.max(1, Math.round(s / 22));          // junta
         const r = Math.max(1.5, s / 7);
@@ -491,9 +544,9 @@
             const exploded = !v.mask && i === e.exploded;
             c.fillStyle = exploded ? "rgba(220, 38, 38, 0.85)" : "rgba(7, 11, 20, 0.5)";
             c.fillRect(x, y, s, s);
-            c.strokeStyle = "rgba(255, 255, 255, 0.07)";
-            c.lineWidth = 1;
-            c.strokeRect(x + 0.5, y + 0.5, s - 1, s - 1);
+            c.fillStyle = "rgba(255, 255, 255, 0.06)";
+            c.fillRect(x, y, s, 1);
+            c.fillRect(x, y, 1, s);
 
             if (!v.mask) {
                 if (e.mine[i]) drawMine(c, x, y, s);
@@ -501,10 +554,7 @@
                     const n = e.adj[i];
                     const a = Math.min(1, t / REVEAL_ANIM_MS);
                     c.globalAlpha = a;
-                    c.fillStyle = "#0b1120";
-                    c.fillText(String(n), x + s / 2 + Math.max(1, s / 16), y + s / 2 + Math.max(1, s / 16) + 1);
-                    c.fillStyle = NUM_COLORS[n];
-                    c.fillText(String(n), x + s / 2, y + s / 2 + 1);
+                    c.drawImage(numSprite(n, Math.max(1, Math.round(s))), x, y, s, s);
                     c.globalAlpha = 1;
                 }
             }
@@ -1236,6 +1286,7 @@
 
     function heroLoop(now) {
         hero.rafId = requestAnimationFrame(heroLoop);
+        if (!hero.visible) { hero.last = now; return; } // fuera de pantalla: no dibuja
         const dt = hero.last ? Math.min(0.05, (now - hero.last) / 1000) : 0.016;
         hero.last = now;
         if (now >= hero.nextAt) { hero.nextAt = now + 240; heroStep(now); }
@@ -1251,6 +1302,9 @@
             heroNew();
             hero.obs = new ResizeObserver(() => layoutView(hero.view));
             hero.obs.observe(area);
+            hero.visible = true;
+            hero.io = new IntersectionObserver(([en]) => { hero.visible = en.isIntersecting; });
+            hero.io.observe(area);
             hero.last = 0;
             hero.rafId = requestAnimationFrame(heroLoop);
         },
@@ -1258,6 +1312,7 @@
             if (hero.rafId) cancelAnimationFrame(hero.rafId);
             hero.rafId = null;
             hero.obs?.disconnect();
+            hero.io?.disconnect();
             hero.view = hero.e = null;
         }
     };

@@ -16,10 +16,10 @@
         <section class="board-column">
             <div class="snake-arena @(_modo == "online" ? "is-online" : "")" @ref="_arenaRef">
                 <div class="arena-backdrop" aria-hidden="true">
-                    <img class="@(Escena(_puntos) == 0 ? "on" : "")" src="@Assets["escenarios/bosque-verde.svg"]" alt="" />
-                    <img class="@(Escena(_puntos) == 1 ? "on" : "")" src="@Assets["escenarios/bosque-lluvia.svg"]" alt="" />
-                    <img class="@(Escena(_puntos) == 2 ? "on" : "")" src="@Assets["escenarios/bosque-invierno.svg"]" alt="" />
-                    <img class="@(Escena(_puntos) == 3 ? "on" : "")" src="@Assets["escenarios/bosque-otono.svg"]" alt="" />
+                    <img class="@(Escena(_puntos) == 0 ? "on" : "")" src="@Assets["escenarios/bosque-verde.png"]" alt="" />
+                    <img class="@(Escena(_puntos) == 1 ? "on" : "")" src="@Assets["escenarios/bosque-lluvia.png"]" alt="" />
+                    <img class="@(Escena(_puntos) == 2 ? "on" : "")" src="@Assets["escenarios/bosque-invierno.png"]" alt="" />
+                    <img class="@(Escena(_puntos) == 3 ? "on" : "")" src="@Assets["escenarios/bosque-otono.png"]" alt="" />
                 </div>
                 <canvas class="arena-fx" data-arena-fx aria-hidden="true"></canvas>
                 <div class="arena-scrim" aria-hidden="true"></div>
@@ -44,10 +44,10 @@
 
                 <div class="arena-player me">
                     <div class="board-stage scene-@Escena(_puntos) @ObtenerClaseTamanoTablero()" style="@EstiloEscena(_puntos)" @ref="_boardWrapperRef">
-                        <img class="board-bg-image" src="@Assets["escenarios/bosque-verde.svg"]" alt="" aria-hidden="true" />
-                        <img class="board-bg-storm @(_puntos >= 20 ? "visible" : "")" src="@Assets["escenarios/bosque-lluvia.svg"]" alt="" aria-hidden="true" />
-                        <img class="board-bg-winter @(_puntos >= 45 ? "visible" : "")" src="@Assets["escenarios/bosque-invierno.svg"]" alt="" aria-hidden="true" />
-                        <img class="board-bg-autumn @(_puntos >= 60 ? "visible" : "")" src="@Assets["escenarios/bosque-otono.svg"]" alt="" aria-hidden="true" />
+                        <img class="board-bg-image" src="@Assets["escenarios/bosque-verde.png"]" alt="" aria-hidden="true" />
+                        <img class="board-bg-storm @(_puntos >= 20 ? "visible" : "")" src="@Assets["escenarios/bosque-lluvia.png"]" alt="" aria-hidden="true" />
+                        <img class="board-bg-winter @(_puntos >= 45 ? "visible" : "")" src="@Assets["escenarios/bosque-invierno.png"]" alt="" aria-hidden="true" />
+                        <img class="board-bg-autumn @(_puntos >= 60 ? "visible" : "")" src="@Assets["escenarios/bosque-otono.png"]" alt="" aria-hidden="true" />
                         <canvas class="board-canvas" @ref="_canvasRef"></canvas>
 
                         <button type="button"
@@ -204,10 +204,10 @@
 
                 <div class="arena-player rival">
                     <div class="board-stage rival-stage scene-@Escena(PuntosRival)" style="@EstiloEscena(PuntosRival)" @ref="_rivalWrapperRef">
-                        <img class="board-bg-image" src="@Assets["escenarios/bosque-verde.svg"]" alt="" aria-hidden="true" />
-                        <img class="board-bg-storm @(PuntosRival >= 20 ? "visible" : "")" src="@Assets["escenarios/bosque-lluvia.svg"]" alt="" aria-hidden="true" />
-                        <img class="board-bg-winter @(PuntosRival >= 45 ? "visible" : "")" src="@Assets["escenarios/bosque-invierno.svg"]" alt="" aria-hidden="true" />
-                        <img class="board-bg-autumn @(PuntosRival >= 60 ? "visible" : "")" src="@Assets["escenarios/bosque-otono.svg"]" alt="" aria-hidden="true" />
+                        <img class="board-bg-image" src="@Assets["escenarios/bosque-verde.png"]" alt="" aria-hidden="true" />
+                        <img class="board-bg-storm @(PuntosRival >= 20 ? "visible" : "")" src="@Assets["escenarios/bosque-lluvia.png"]" alt="" aria-hidden="true" />
+                        <img class="board-bg-winter @(PuntosRival >= 45 ? "visible" : "")" src="@Assets["escenarios/bosque-invierno.png"]" alt="" aria-hidden="true" />
+                        <img class="board-bg-autumn @(PuntosRival >= 60 ? "visible" : "")" src="@Assets["escenarios/bosque-otono.png"]" alt="" aria-hidden="true" />
                         <canvas class="board-canvas" @ref="_rivalCanvasRef"></canvas>
                         @if (!RivalPresente)
                         {
