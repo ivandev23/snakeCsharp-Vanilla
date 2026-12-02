@@ -2272,8 +2272,65 @@ html.tennis-fs-lock .board-column,
 html.tennis-fs-lock .side-panel,
 html.tennis-fs-lock .tennis-page,
 html.tennis-fs-lock .tennis-shell,
-html.tennis-fs-lock .tennis-court-col {
+html.tennis-fs-lock .tennis-court-col,
+html.tennis-fs-lock .bm-page,
+html.tennis-fs-lock .bm-shell,
+html.tennis-fs-lock .bm-main {
     animation: none !important;
     transform: none !important;
     filter: none !important;
+}
+
+/* ---------------------------------------------------------------- Buscaminas en la portada */
+.bm-badge {
+    border-color: rgba(239, 68, 68, 0.55);
+    color: #f87171;
+    background: rgba(239, 68, 68, 0.14);
+}
+
+[data-theme="light"] .bm-badge {
+    color: #b91c1c;
+    background: rgba(220, 38, 38, 0.1);
+}
+
+.bm-hero-card {
+    animation-delay: 0.44s;
+}
+
+.bm-hero-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.9rem;
+    box-sizing: border-box;
+}
+
+.bm-hero-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    image-rendering: pixelated;
+    opacity: 0;
+    transition: opacity 1.2s ease;
+}
+
+.bm-hero-stage[data-scene="0"] .s0,
+.bm-hero-stage[data-scene="1"] .s1,
+.bm-hero-stage[data-scene="2"] .s2,
+.bm-hero-stage[data-scene="3"] .s3 {
+    opacity: 1;
+}
+
+.bm-hero-frame {
+    position: relative;
+    z-index: 1;
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 0 0 3px #10b981, 0 0 0 6px rgba(7, 11, 20, 0.6), 0 14px 34px rgba(0, 0, 0, 0.5);
+}
+
+.bm-hero-frame canvas {
+    display: block;
 }

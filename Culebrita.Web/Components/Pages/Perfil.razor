@@ -25,6 +25,10 @@
                 <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#tennis")" /></svg>
                 <span>Tenis</span>
             </a>
+            <a href="/buscaminas" class="btn-secondary compact-btn">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#mine")" /></svg>
+                <span>Buscaminas</span>
+            </a>
         </nav>
     </header>
 
@@ -203,6 +207,11 @@
                     <strong class="mono-val">@(_online?.Victorias ?? 0) V • @(_online?.Derrotas ?? 0) D</strong>
                     <small>@(_online is null || _online.Partidas == 0 ? "Sin partidas todavía" : $"{_online.Partidas} partidas")</small>
                 </div>
+                <div class="profile-stat">
+                    <span>Buscaminas (mejor tiempo)</span>
+                    <strong class="mono-val">@(_buscaminas.Count == 0 ? "—" : Buscaminas.FormatearTiempo(_buscaminas.Values.Min()))</strong>
+                    <small>@(_buscaminas.Count == 0 ? "Despeja un tablero en solitario" : string.Join(" • ", _buscaminas.Select(kv => $"{(kv.Key == "Facil" ? "Fácil" : kv.Key == "Dificil" ? "Difícil" : "Normal")} {Buscaminas.FormatearTiempo(kv.Value)}")))</small>
+                </div>
             </section>
 
             <section class="profile-card">
@@ -308,6 +317,7 @@
     private JugadorRanking? _jugador;
     private string? _usuarioActivo;
     private JugadorRankingTenis? _tenis;
+    private Dictionary<string, int> _buscaminas = [];
     private JugadorRankingOnline? _online;
 
     private string _nombreEdit = "";
@@ -362,9 +372,11 @@
         {
             _tenis = (await RankingService.ObtenerRankingTenisAsync()).FirstOrDefault(t => t.Id == _jugador.Id);
             _online = (await RankingService.ObtenerRankingOnlineAsync(1000)).FirstOrDefault(o => o.Id == _jugador.Id);
+            _buscaminas = await RankingService.ObtenerTiemposBuscaminasAsync(_jugador.Id);
         }
         catch
         {
+            _buscaminas = [];
             _tenis = null;
             _online = null;
         }

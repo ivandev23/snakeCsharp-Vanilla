@@ -1,0 +1,106 @@
+@using Culebrita.Web.Services
+
+<section class="ranking-panel ranking-inline-card" aria-label="Ranking del buscaminas">
+    <div class="board-accent-stripe"></div>
+
+    <header class="ranking-modal-header">
+        <div class="ranking-title-group">
+            <svg class="ranking-trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                <use href="@($"{Assets["icons.svg"]}#trophy")" />
+            </svg>
+            <h2 class="ranking-title">Ranking Buscaminas (menor tiempo)</h2>
+            <span class="live-pill">
+                <span class="live-dot" aria-hidden="true"></span>
+                <span>EN VIVO • @Ranking.Count</span>
+            </span>
+        </div>
+        <div class="bm-rank-tabs" role="tablist" aria-label="Dificultad del ranking">
+            @foreach (var d in RankingService.DificultadesBuscaminas)
+            {
+                <button type="button" role="tab" aria-selected="@(d == Dificultad ? "true" : "false")"
+                        class="pill-btn @(d == Dificultad ? "active" : "")" @onclick="() => OnDificultadChanged.InvokeAsync(d)">
+                    @(d switch { "Facil" => "Fácil", "Dificil" => "Difícil", _ => "Normal" })
+                </button>
+            }
+        </div>
+    </header>
+
+    @if (JugadorActual is null)
+    {
+        <div class="ranking-join-bar">
+            <span class="ranking-join-text">Crea tu perfil (arriba, en el icono de usuario) para que tus victorias en solitario salgan aquí.</span>
+        </div>
+    }
+
+    <div class="ranking-scroll">
+        @if (Ranking.Count == 0)
+        {
+            <div class="ranking-empty-state">
+                <svg class="ranking-empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <use href="@($"{Assets["icons.svg"]}#mine")" />
+                </svg>
+                <strong>Nadie ha despejado este tablero todavía</strong>
+                <span>Gana una partida en solitario y estrena el marcador.</span>
+            </div>
+        }
+        else
+        {
+            var lider = Ranking[0].MejorTiempoMs;
+            <div class="ranking-table-head bm-head">
+                <span>POS</span>
+                <span>JUGADOR</span>
+                <span class="ranking-col-right">DIF</span>
+                <span class="ranking-col-right">TIEMPO</span>
+            </div>
+            <div class="ranking-rows">
+                @for (var i = 0; i < Ranking.Count; i++)
+                {
+                    var r = Ranking[i];
+                    var pos = i + 1;
+                    var esMio = r.Id == PlayerId;
+                    var barClass = pos switch { 1 => "pos-1", 2 => "pos-2", 3 => "pos-3", _ => esMio ? "is-me-bar" : "" };
+                    <div class="ranking-row-item bm-row @(esMio ? "is-me" : "")">
+                        <div class="pos-cell">
+                            <span class="rank-bar @barClass" aria-hidden="true"></span>
+                            <span class="pos-num">@pos</span>
+                        </div>
+                        <div class="driver-cell">
+                            @if (!string.IsNullOrWhiteSpace(r.FotoDataUrl))
+                            {
+                                <img class="avatar-circle sm" src="@r.FotoDataUrl" alt="@r.Nombre" />
+                            }
+                            else
+                            {
+                                <div class="avatar-circle sm">@(string.IsNullOrWhiteSpace(r.Nombre) ? "?" : r.Nombre.Trim()[0].ToString().ToUpperInvariant())</div>
+                            }
+                            <div class="driver-name-wrap">
+                                <span class="driver-name">@r.Nombre</span>
+                                @if (esMio)
+                                {
+                                    <span class="me-tag">Tú</span>
+                                }
+                            </div>
+                        </div>
+                        @if (pos == 1)
+                        {
+                            <span class="gap-cell leader">LÍDER</span>
+                        }
+                        else
+                        {
+                            <span class="gap-cell">+@(((r.MejorTiempoMs - lider) / 1000.0).ToString("0.0"))s</span>
+                        }
+                        <span class="pts-cell">@Culebrita.Web.Components.Pages.Buscaminas.FormatearTiempo(r.MejorTiempoMs)</span>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<RegistroBuscaminas> Ranking { get; set; } = [];
+    [Parameter, EditorRequired] public string Dificultad { get; set; } = "Normal";
+    [Parameter] public string? PlayerId { get; set; }
+    [Parameter] public JugadorRanking? JugadorActual { get; set; }
+    [Parameter] public EventCallback<string> OnDificultadChanged { get; set; }
+}

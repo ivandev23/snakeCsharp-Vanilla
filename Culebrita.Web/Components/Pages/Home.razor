@@ -37,6 +37,12 @@
                         </svg>
                         <span>Tenis 2D</span>
                     </a>
+                    <a href="/buscaminas" class="btn-secondary compact-btn pixel-nav-btn">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                            <use href="@($"{Assets["icons.svg"]}#mine")" />
+                        </svg>
+                        <span>Buscaminas</span>
+                    </a>
                     <a href="/perfil" class="btn-secondary compact-btn pixel-nav-btn">
                         <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <use href="@($"{Assets["icons.svg"]}#user")" />
@@ -94,7 +100,7 @@
 
         <div class="hero-banner-content">
             <span class="pixel-kicker">16-BIT PIXEL ART • ARCADE</span>
-            <h1 class="pixel-banner-title">CULEBRITA &amp; TENIS</h1>
+            <h1 class="pixel-banner-title">CULEBRITA, TENIS &amp; MINAS</h1>
         </div>
     </section>
 
@@ -162,6 +168,37 @@
             </div>
         </section>
 
+        <section class="hero-card bm-hero-card">
+            <div class="hero-copy">
+                <span class="overlay-badge pixel-badge bm-badge">Arcade Web • Buscaminas</span>
+                <h2 class="hero-title pixel-section-title">Despeja el bosque sin pisar una mina.</h2>
+                <p class="hero-subtitle">
+                    Tres tableros clásicos, primer clic siempre seguro, banderas con clic derecho o pulsación larga,
+                    escenarios que cambian con tu avance, atardecer de 8 colores y carreras online 1 vs 1.
+                </p>
+
+                <div class="hero-actions">
+                    <a href="/buscaminas" class="btn-primary hero-play-link pixel-nav-btn">
+                        <svg class="play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <use href="@($"{Assets["icons.svg"]}#play")" />
+                        </svg>
+                        <span>Jugar Buscaminas</span>
+                    </a>
+                </div>
+            </div>
+
+            <div class="hero-stage bm-hero-stage" data-scene="0" @ref="_bmHeroAreaRef">
+                <img class="bm-hero-bg s0" src="@Assets["escenarios/bosque-verde.svg"]" alt="" aria-hidden="true" />
+                <img class="bm-hero-bg s1" src="@Assets["escenarios/bosque-lluvia.svg"]" alt="" aria-hidden="true" />
+                <img class="bm-hero-bg s2" src="@Assets["escenarios/bosque-invierno.svg"]" alt="" aria-hidden="true" />
+                <img class="bm-hero-bg s3" src="@Assets["escenarios/bosque-otono.svg"]" alt="" aria-hidden="true" />
+                <div class="bm-hero-frame" @ref="_bmHeroFrameRef">
+                    <canvas @ref="_bmHeroCanvasRef"></canvas>
+                </div>
+                <div class="hero-stage-tag">EN VIVO • AUTO-JUEGO</div>
+            </div>
+        </section>
+
         <div class="landing-ranking-wrap">
             <TablaClasificacion Ranking="_ranking"
                                 PlayerId="@_playerId"
@@ -192,6 +229,7 @@
     private ElementReference _heroCanvasRef;
     private ElementReference _heroWrapperRef;
     private ElementReference _tennisHeroCanvasRef;
+    private ElementReference _bmHeroCanvasRef, _bmHeroFrameRef, _bmHeroAreaRef;
 
     private bool _jsInicializado;
     private bool _disposed;
@@ -240,6 +278,7 @@
 
         await JS.InvokeVoidAsync("snakeHero.init", _heroCanvasRef, _heroWrapperRef);
         await JS.InvokeVoidAsync("tennisHero.init", _tennisHeroCanvasRef);
+        await JS.InvokeVoidAsync("buscaminasHero.init", _bmHeroCanvasRef, _bmHeroFrameRef, _bmHeroAreaRef);
 
         _playerId = await JS.InvokeAsync<string>("snakeGame.getOrCreatePlayerId");
         await CargarPerfilYRankingAsync();
@@ -369,6 +408,7 @@
             {
                 await JS.InvokeVoidAsync("snakeHero.dispose");
                 await JS.InvokeVoidAsync("tennisHero.dispose");
+                await JS.InvokeVoidAsync("buscaminasHero.dispose");
                 await JS.InvokeVoidAsync("snakeAudio.dispose");
             }
             catch (JSDisconnectedException)
