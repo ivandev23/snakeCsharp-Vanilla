@@ -27,18 +27,22 @@
             <span class="brand-title">Tenis Pixel Art</span>
         </div>
 
-        <div class="tennis-topbar-actions">
-            <a href="/jugar" class="btn-secondary compact-btn">
-                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                    <use href="@($"{Assets["icons.svg"]}#snake")" />
-                </svg>
-                <span>Ir a Culebrita</span>
+        <nav class="games-nav" aria-label="Juegos">
+            <a href="/jugar" class="games-nav-link" title="Culebrita">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#snake")" /></svg>
+                <span>Culebrita</span>
             </a>
-            <a href="/buscaminas" class="btn-secondary compact-btn" title="Buscaminas">
+            <a href="/tenis" class="games-nav-link active" aria-current="page" title="Tenis">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#tennis")" /></svg>
+                <span>Tenis</span>
+            </a>
+            <a href="/buscaminas" class="games-nav-link" title="Buscaminas">
                 <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#mine")" /></svg>
                 <span>Buscaminas</span>
             </a>
+        </nav>
 
+        <div class="tennis-topbar-actions">
             @if (_jugadorActual is not null)
             {
                 <button type="button"
@@ -80,13 +84,13 @@
             </button>
 
             <button type="button"
-                    class="theme-toggle"
+                    class="icon-btn"
                     @onclick="AlternarTema"
-                    title="Cambiar entre modo oscuro y claro">
+                    title="@(_esModoOscuro ? "Cambiar a modo claro" : "Cambiar a modo oscuro")"
+                    aria-label="Cambiar entre modo oscuro y claro">
                 <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                     <use href="@($"{Assets["icons.svg"]}#{(_esModoOscuro ? "sun" : "moon")}")" />
                 </svg>
-                <span>@(_esModoOscuro ? "Claro" : "Oscuro")</span>
             </button>
         </div>
     </header>

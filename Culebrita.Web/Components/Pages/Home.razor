@@ -15,41 +15,29 @@
 
         <header class="landing-topbar glass-header">
             <div class="landing-topbar-inner">
-                <div class="brand">
+                <a href="/" class="brand landing-brand" aria-label="Inicio">
                     <div class="brand-icon" aria-hidden="true">
-                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                            <use href="@($"{Assets["icons.svg"]}#snake")" />
-                        </svg>
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#snake")" /></svg>
                     </div>
-                    <span class="brand-title pixel-brand-title">CULEBRITA</span>
-                </div>
+                    <span class="brand-title pixel-brand-title">ARCADE</span>
+                </a>
 
-                <div class="landing-topbar-actions">
-                    <a href="/jugar" class="btn-secondary compact-btn pixel-nav-btn">
-                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                            <use href="@($"{Assets["icons.svg"]}#snake")" />
-                        </svg>
+                <nav class="landing-games" aria-label="Juegos">
+                    <a href="/jugar" class="landing-game pixel-nav-btn">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#snake")" /></svg>
                         <span>Culebrita</span>
                     </a>
-                    <a href="/tenis" class="btn-secondary compact-btn pixel-nav-btn">
-                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                            <use href="@($"{Assets["icons.svg"]}#tennis")" />
-                        </svg>
+                    <a href="/tenis" class="landing-game pixel-nav-btn">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#tennis")" /></svg>
                         <span>Tenis 2D</span>
                     </a>
-                    <a href="/buscaminas" class="btn-secondary compact-btn pixel-nav-btn">
-                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                            <use href="@($"{Assets["icons.svg"]}#mine")" />
-                        </svg>
+                    <a href="/buscaminas" class="landing-game pixel-nav-btn">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#mine")" /></svg>
                         <span>Buscaminas</span>
                     </a>
-                    <a href="/perfil" class="btn-secondary compact-btn pixel-nav-btn">
-                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                            <use href="@($"{Assets["icons.svg"]}#user")" />
-                        </svg>
-                        <span>Perfil</span>
-                    </a>
+                </nav>
 
+                <div class="landing-topbar-actions">
                     @if (_jugadorActual is not null)
                     {
                         <button type="button"
@@ -70,10 +58,12 @@
                     }
                     else
                     {
-                        <button type="button" class="btn-secondary compact-btn pixel-nav-btn" @onclick="AbrirModalPerfil">
-                            Entrar al ranking
-                        </button>
+                        <button type="button" class="btn-primary compact-btn pixel-nav-btn landing-join" @onclick="AbrirModalPerfil"><span class="join-long">Entrar al ranking</span><span class="join-short">Ranking</span></button>
                     }
+
+                    <a href="/perfil" class="icon-btn" title="Mi perfil" aria-label="Mi perfil">
+                        <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#user")" /></svg>
+                    </a>
 
                     <button type="button"
                             class="icon-btn"
@@ -86,13 +76,13 @@
                     </button>
 
                     <button type="button"
-                            class="theme-toggle"
+                            class="icon-btn"
                             @onclick="AlternarTema"
-                            title="Cambiar entre modo oscuro y claro">
+                            title="@(_esModoOscuro ? "Cambiar a modo claro" : "Cambiar a modo oscuro")"
+                            aria-label="Cambiar entre modo oscuro y claro">
                         <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <use href="@($"{Assets["icons.svg"]}#{(_esModoOscuro ? "sun" : "moon")}")" />
                         </svg>
-                        <span>@(_esModoOscuro ? "Claro" : "Oscuro")</span>
                     </button>
                 </div>
             </div>
