@@ -34,6 +34,7 @@
     let particles = [];
     let clouds = [];
     let lastFrame = 0;
+    let SCALE = 3;
     let flash = 0, nextFlash = 6;
     let t = 0;
 
@@ -227,30 +228,40 @@
         return { x: rnd() * W, y: anywhere ? rnd() * H : H + 4, vx: 2 - rnd() * 4, vy: -4 - rnd() * 6, ph: rnd() * 6 };
     }
 
+    // Disco sin redondear (para lo que se mueve: así no avanza a saltos de "píxel grande")
+    function discSoft(c, cx, cy, r, color) {
+        c.fillStyle = color;
+        c.beginPath();
+        c.arc(cx, cy, r, 0, Math.PI * 2);
+        c.fill();
+    }
+
     function cloud(c, x, y, s, top, shade) {
         c.fillStyle = shade;
-        c.fillRect(Math.round(x - 9 * s), Math.round(y + 2 * s), 18 * s, 3 * s);
+        c.fillRect(x - 9 * s, y + 2 * s, 18 * s, 3 * s);
         c.fillStyle = top;
-        c.fillRect(Math.round(x - 8 * s), Math.round(y), 16 * s, 3 * s);
-        c.fillRect(Math.round(x - 5 * s), Math.round(y - 2 * s), 9 * s, 2 * s);
-        c.fillRect(Math.round(x - 1 * s), Math.round(y - 3 * s), 4 * s, 1 * s);
+        c.fillRect(x - 8 * s, y, 16 * s, 3 * s);
+        c.fillRect(x - 5 * s, y - 2 * s, 9 * s, 2 * s);
+        c.fillRect(x - 1 * s, y - 3 * s, 4 * s, 1 * s);
     }
 
     function frame(now) {
         rafId = requestAnimationFrame(frame);
         if (!ctx) return;
-        if (now - lastFrame < 33) return; // ~30 fps es suficiente para el fondo
-        const dt = Math.min(0.1, (now - lastFrame) / 1000 || 0.033);
+        // 60 fps y movimiento por tiempo real (dt): nada de saltos
+        const dt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0.016;
         lastFrame = now;
         t += dt;
 
+        ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+        ctx.imageSmoothingEnabled = false;
         ctx.drawImage(staticLayer, 0, 0);
 
         // Sol / luna de fondo
         if (tod === "day") {
             const pulse = 1 + Math.sin(t * 1.5) * 0.5;
             ctx.fillStyle = "rgba(255, 244, 179, 0.25)";
-            disc(ctx, W * 0.24, 24, 13 + pulse, "rgba(255, 244, 179, 0.25)");
+            discSoft(ctx, W * 0.24, 24, 13 + pulse, "rgba(255, 244, 179, 0.25)");
             disc(ctx, W * 0.24, 24, 9, "#fff1a6");
             disc(ctx, W * 0.24 - 2, 22, 5, "#fffbe0");
         } else if (tod === "sunset") {
@@ -270,10 +281,10 @@
 
         // Pelota gigante flotando en la esquina superior derecha (como en el póster)
         const bx = W - 22, by = 22 + Math.sin(t * 1.6) * 4;
-        disc(ctx, bx, by, 15, "rgba(198, 233, 74, 0.18)");
-        disc(ctx, bx, by, 12, "#171322");
-        disc(ctx, bx, by, 11, "#c6e94a");
-        disc(ctx, bx - 3, by - 4, 4, "#e7f9a4");
+        discSoft(ctx, bx, by, 15, "rgba(198, 233, 74, 0.18)");
+        discSoft(ctx, bx, by, 12.5, "#171322");
+        discSoft(ctx, bx, by, 11.2, "#c6e94a");
+        discSoft(ctx, bx - 3, by - 4, 4, "#e7f9a4");
         ctx.strokeStyle = "#f8fafc";
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -290,24 +301,28 @@
             p.y += p.vy * dt;
             if (tod === "lluvia") {
                 ctx.fillStyle = "rgba(186, 212, 255, 0.55)";
-                ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, Math.round(p.len));
+                ctx.fillRect(p.x, p.y, 0.7, p.len);
                 if (p.y > H) {
                     ctx.fillStyle = "rgba(186, 212, 255, 0.7)";
-                    ctx.fillRect(Math.round(p.x) - 1, H - 2, 3, 1);
+                    ctx.fillRect(p.x - 1, H - 2, 3, 0.7);
                     particles[i] = newParticle(null, false);
                 }
             } else if (tod === "sunset") {
                 p.ph += dt * 3;
                 ctx.fillStyle = p.col;
-                const sx = Math.round(p.x + Math.sin(p.ph) * 3);
-                ctx.fillRect(sx, Math.round(p.y), 2, 1);
-                ctx.fillRect(sx + 1, Math.round(p.y) + 1, 1, 1);
+                const sx = p.x + Math.sin(p.ph) * 3;
+                ctx.save();
+                ctx.translate(sx, p.y);
+                ctx.rotate(Math.sin(p.ph * 0.7) * 0.9);
+                ctx.fillRect(-1, -0.5, 2, 1);
+                ctx.fillRect(0, 0.5, 1, 1);
+                ctx.restore();
                 if (p.y > H + 4 || p.x < -6) particles[i] = newParticle(null, false);
             } else {
                 p.ph += dt * 4;
                 const a = 0.35 + Math.sin(p.ph) * 0.3;
                 ctx.fillStyle = `rgba(255, 250, 200, ${a.toFixed(2)})`;
-                ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
+                discSoft(ctx, p.x, p.y, 0.6, ctx.fillStyle);
                 if (p.y < -4) particles[i] = newParticle(null, false);
             }
         }
@@ -338,8 +353,11 @@
         if (!canvas) return;
         const aspect = Math.max(1, (window.innerWidth || 16) / (window.innerHeight || 9));
         W = Math.round(H * aspect);
-        canvas.width = W;
-        canvas.height = H;
+        // Resolución interna ~ la de la pantalla (máx. 4x): el pixel art se escala nítido
+        // y las partículas se mueven en sub-píxeles
+        SCALE = Math.max(2, Math.min(4, Math.round((window.innerHeight || 720) * (window.devicePixelRatio || 1) / H / 1.5)));
+        canvas.width = W * SCALE;
+        canvas.height = H * SCALE;
         ctx = canvas.getContext("2d");
         ctx.imageSmoothingEnabled = false;
         staticLayer = buildStatic();

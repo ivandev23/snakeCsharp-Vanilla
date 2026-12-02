@@ -210,8 +210,8 @@
 .tennis-overlay {
     position: absolute;
     inset: 0;
-    background: var(--overlay-bg, rgba(7, 11, 20, 0.76));
-    backdrop-filter: blur(4px);
+    /* Sin backdrop-filter: el canvas de debajo se anima y obligaría a re-desenfocar cada fotograma */
+    background: rgba(7, 11, 20, 0.8);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -815,12 +815,10 @@
 }
 
 .tennis-stage[data-fs] .serve-hint-bar {
-    background: rgba(7, 11, 20, 0.72);
+    background: rgba(7, 11, 20, 0.86);
     color: #e2e8f0;
     font-size: 0.72rem;
     padding: 0.4rem 0.75rem;
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
 }
 
 /* Paneles laterales */
@@ -833,11 +831,9 @@
     gap: 0.55rem;
     padding: 0.9rem 0.75rem;
     border-radius: 6px;
-    background: rgba(7, 11, 20, 0.78);
+    background: rgba(7, 11, 20, 0.88);
     border: 3px solid var(--fs-accent);
     box-shadow: 5px 5px 0 rgba(3, 6, 12, 0.85), inset 0 2px 0 rgba(255, 255, 255, 0.1);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
     color: #f1f5f9;
     text-align: center;
 }

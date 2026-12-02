@@ -516,11 +516,19 @@
         return `rgb(${r}, ${g}, ${bl})`;
     }
 
-    function snakeColorAt(ratio) {
+    // Colores de la culebra del RIVAL (la tuya usa los del tema: verde). Igual que su tarjeta y su borde.
+    const RIVAL_PALETTE = {
+        snakeHead: "#fca5a5",
+        snakeBody: "#ef4444",
+        snakeTail: "#991b1b",
+        snakeGlow: "rgba(248, 113, 113, 0.38)"
+    };
+
+    function snakeColorAt(ratio, pal = themeColors) {
         if (ratio < 0.25) {
-            return lerpColor(themeColors.snakeHead, themeColors.snakeBody, ratio / 0.25);
+            return lerpColor(pal.snakeHead, pal.snakeBody, ratio / 0.25);
         }
-        return lerpColor(themeColors.snakeBody, themeColors.snakeTail, (ratio - 0.25) / 0.75);
+        return lerpColor(pal.snakeBody, pal.snakeTail, (ratio - 0.25) / 0.75);
     }
 
     function resizeCanvas() {
@@ -657,7 +665,7 @@
         targetCtx.restore();
     }
 
-    function drawSnake(snapshot, cell, t, targetCtx = ctx) {
+    function drawSnake(snapshot, cell, t, targetCtx = ctx, pal = themeColors) {
         const curr = snapshot.snake;
         const prev = snapshot.prevSnake;
         if (!curr || curr.length === 0) return;
@@ -717,7 +725,7 @@
             const width = Math.abs(ax - bx) + segSize;
             const height = Math.abs(ay - by) + segSize;
 
-            targetCtx.fillStyle = snakeColorAt(ratio);
+            targetCtx.fillStyle = snakeColorAt(ratio, pal);
             drawRoundedRect(minX, minY, width, height, radius, targetCtx);
         }
 
@@ -729,9 +737,9 @@
         const halfHead = headSize / 2;
 
         targetCtx.save();
-        targetCtx.shadowColor = themeColors.snakeGlow;
+        targetCtx.shadowColor = pal.snakeGlow;
         targetCtx.shadowBlur = cell * 0.45;
-        targetCtx.fillStyle = themeColors.snakeHead;
+        targetCtx.fillStyle = pal.snakeHead;
         drawRoundedRect(hx - halfHead, hy - halfHead, headSize, headSize, radius * 1.15, targetCtx);
         targetCtx.restore();
 
@@ -1499,7 +1507,7 @@
         r.ctx.save();
         if (cam.shift !== 0) r.ctx.translate(-cam.shift * cell, -cam.shift * cell);
         drawApple(snap.food, cell, now, r.ctx);
-        drawSnake(snap, cell, t, r.ctx);
+        drawSnake(snap, cell, t, r.ctx, RIVAL_PALETTE);
         r.ctx.restore();
         updateAndDrawParticles(r.ctx, r.particles);
         drawWeather(r.ctx, size, size, weatherRival, sceneOf(snap.points || 0), now);
