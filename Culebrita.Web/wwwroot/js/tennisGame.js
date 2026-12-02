@@ -1503,6 +1503,9 @@
                 state.netWobble = 0.35;
                 sfxNet();
                 break;
+            case "tossdrop":
+                sfxBounce();
+                break;
             case "fault":
             case "let":
                 sfxWhistle(false);
@@ -1598,14 +1601,14 @@
             if (!online.paused && !online.frozen) {
                 if (snap.ph === "rally") advanceBall(b, ahead, true);
                 else if (snap.ph === "serve_toss") advanceToss(b, ahead);
-                else if (snap.ph === "point_pause" || snap.ph === "fault_pause") deadBallStep(b, ahead, true);
+                else if (snap.ph === "point_pause" || snap.ph === "fault_pause" || snap.ph === "toss_drop") deadBallStep(b, ahead, true);
             }
 
             // Desde dónde la estaba viendo hasta dónde está de verdad: se reparte en unos frames
             let ox = seen.x - b.x, oy = seen.y - b.y, oz = seen.z - b.z;
             const jump = Math.hypot(ox, oy);
             const rivalHit = seen.lh !== 2 && b.lastHitter === 2;
-            const live = (ph) => ph === "rally" || ph === "serve_toss" || ph === "point_pause" || ph === "fault_pause";
+            const live = (ph) => ph === "rally" || ph === "serve_toss" || ph === "point_pause" || ph === "fault_pause" || ph === "toss_drop";
             const continuous = live(seen.ph) && live(snap.ph);
             if (newRound || !continuous || jump > 1.1) {
                 ox = 0; oy = 0; oz = 0;
@@ -1668,7 +1671,7 @@
     }
 
     function advanceToss(b, dt) {
-        b.z = Math.max(8, b.z + b.vz * dt);
+        b.z = Math.max(0, b.z + b.vz * dt);
         b.vz -= GRAVITY * dt;
     }
 
@@ -1695,7 +1698,7 @@
         const me = state.p1;
         const b = state.ball;
         const ph = state.phase;
-        if (ph === "idle" || ph === "gameover" || ph === "point_pause" || ph === "fault_pause") return;
+        if (ph === "idle" || ph === "gameover" || ph === "point_pause" || ph === "fault_pause" || ph === "toss_drop") return;
         if (me.swingTimer > 0.08) return;
 
         const now = performance.now();
@@ -1861,7 +1864,7 @@
                 if (b.trail.length > 7) b.trail.shift();
             } else if (state.phase === "serve_toss") {
                 advanceToss(b, dt);
-            } else if (state.phase === "point_pause" || state.phase === "fault_pause") {
+            } else if (state.phase === "point_pause" || state.phase === "fault_pause" || state.phase === "toss_drop") {
                 deadBallStep(b, dt, true);
             }
         }
@@ -1993,7 +1996,7 @@
             }
         }
 
-        if (state.phase === "point_pause" || state.phase === "fault_pause") {
+        if (state.phase === "point_pause" || state.phase === "fault_pause" || state.phase === "toss_drop") {
             deadBallStep(state.ball, dt, false);
             state.ball.trail = [];
             state.pauseTimer -= dt;
@@ -2008,9 +2011,20 @@
             const b = state.ball;
             b.z += b.vz * dt;
             b.vz -= GRAVITY * dt;
-            if (b.z <= 8) {
-                // No golpeó el lanzamiento: vuelve a esperar saque
-                setupServe();
+            if (b.z <= 0) {
+                // No golpeó el lanzamiento: la bola cae, rebota y se anuncia; luego se recoloca.
+                // (Por reglamento no es falta: se repite el saque, sea el primero o el segundo.)
+                b.z = 0;
+                b.vz = Math.abs(b.vz) * 0.58;
+                b.vx = (Math.random() - 0.5) * 0.12;
+                b.vy = (state.server === 1 ? -1 : 1) * 0.06;
+                b.dead = true;
+                sfxBounce();
+                spawnDust(b.x, b.y, "#faf5e6", 4);
+                state.phase = "toss_drop";
+                state.pauseTimer = 1.3;
+                showCallout("¡SIN GOLPEAR!\nSE REPITE EL SAQUE", "#93c5fd", 1.3);
+                pushHud();
             }
             return;
         }

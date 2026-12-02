@@ -50,7 +50,7 @@ public sealed class TenisSimulacion
     private const double HistorialSeg = 0.45;
     private const double ToleranciaAlcance = 0.05;
 
-    public string Fase { get; private set; } = "idle"; // idle | serve_wait | serve_toss | rally | fault_pause | point_pause | gameover
+    public string Fase { get; private set; } = "idle"; // idle | serve_wait | serve_toss | toss_drop | rally | fault_pause | point_pause | gameover
     public int Saca { get; private set; } = 1;
     public int LadoSaque { get; private set; } = 1;
 
@@ -292,6 +292,7 @@ public sealed class TenisSimulacion
         {
             case "point_pause":
             case "fault_pause":
+            case "toss_drop":
                 PelotaMuerta(dt); // la bola sigue rebotando mientras se anuncia
                 _pausaPunto -= dt;
                 if (_pausaPunto <= 0) PrepararSaque();
@@ -300,7 +301,18 @@ public sealed class TenisSimulacion
             case "serve_toss":
                 B.Z += B.VZ * dt;
                 B.VZ -= Gravedad * dt;
-                if (B.Z <= 8) PrepararSaque(); // no golpeó el lanzamiento
+                if (B.Z <= 0)
+                {
+                    // No golpeó el lanzamiento: cae, rebota, se anuncia y luego se recoloca (no es falta)
+                    B.Z = 0;
+                    B.VZ = Math.Abs(B.VZ) * 0.58;
+                    B.VX = (Random.Shared.NextDouble() - 0.5) * 0.12;
+                    B.VY = (Saca == 1 ? -1 : 1) * 0.06;
+                    Fase = "toss_drop";
+                    _pausaPunto = 1.3;
+                    _aviso = ("¡SIN GOLPEAR!\nSE REPITE EL SAQUE", "#93c5fd", 1.3);
+                    _eventos.Add(["tossdrop", Saca]);
+                }
                 return;
 
             case "rally":

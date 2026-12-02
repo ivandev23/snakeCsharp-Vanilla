@@ -99,7 +99,7 @@
         <section class="tennis-court-col">
             <div class="pixel-scoreboard-outside" aria-live="polite">
                 <div class="scoreboard-timer-bar">
-                    <div class="timer-pill @(_hud.Phase == "rally" || _hud.Phase == "serve_wait" || _hud.Phase == "serve_toss" || _hud.Phase == "point_pause" || _hud.Phase == "fault_pause" ? "running" : "")">
+                    <div class="timer-pill @(_hud.Phase == "rally" || _hud.Phase == "serve_wait" || _hud.Phase == "serve_toss" || _hud.Phase == "point_pause" || _hud.Phase == "fault_pause" || _hud.Phase == "toss_drop" ? "running" : "")">
                         <span class="timer-label inline-icon-label">
                             <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                                 <use href="@($"{Assets["icons.svg"]}#clock")" />
@@ -279,6 +279,10 @@
                         </svg>
                         <span>¡Ahora! <span class="hint-desktop">@(_hud.Server == 1 && _modo != "pvp" ? "Haz Clic o pulsa Espacio / Shift para sacar hacia la mira." : $"Pulsa {(_hud.Server == 1 ? "Espacio / Z / Shift" : "Enter")} para golpear el saque.")</span><span class="hint-touch">Toca la cancha rival (o GOLPEAR) para sacar.</span></span>
                     </span>
+                }
+                else if (_hud.Phase == "toss_drop")
+                {
+                    <span><strong>Sin golpear</strong> • Dejaste caer el lanzamiento: no es falta, se repite el @(_hud.SecondServe ? "segundo saque" : "saque").</span>
                 }
                 else if (_hud.Phase == "fault_pause")
                 {
