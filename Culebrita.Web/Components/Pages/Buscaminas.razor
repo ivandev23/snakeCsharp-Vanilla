@@ -52,10 +52,10 @@
         <section class="bm-main">
             <div class="bm-arena @(_modo == "online" ? "is-online" : "")" @ref="_arenaRef">
                 <div class="arena-backdrop" aria-hidden="true">
-                    <img class="@(MiEscena == 0 ? "on" : "")" src="@Assets["escenarios/bosque-verde.svg"]" alt="" />
-                    <img class="@(MiEscena == 1 ? "on" : "")" src="@Assets["escenarios/bosque-lluvia.svg"]" alt="" />
-                    <img class="@(MiEscena == 2 ? "on" : "")" src="@Assets["escenarios/bosque-invierno.svg"]" alt="" />
-                    <img class="@(MiEscena == 3 ? "on" : "")" src="@Assets["escenarios/bosque-otono.svg"]" alt="" />
+                    <img class="@(MiEscena == 0 ? "on" : "")" src="@Assets["escenarios/bosque-verde.png"]" alt="" />
+                    <img class="@(MiEscena == 1 ? "on" : "")" src="@Assets["escenarios/bosque-lluvia.png"]" alt="" />
+                    <img class="@(MiEscena == 2 ? "on" : "")" src="@Assets["escenarios/bosque-invierno.png"]" alt="" />
+                    <img class="@(MiEscena == 3 ? "on" : "")" src="@Assets["escenarios/bosque-otono.png"]" alt="" />
                 </div>
                 <canvas class="arena-fx" data-bm-fx aria-hidden="true"></canvas>
                 <div class="arena-scrim" aria-hidden="true"></div>
@@ -81,10 +81,10 @@
                 <div class="arena-player me">
                     <div class="bm-board-area" @ref="_areaRef">
                         <div class="bm-board scene-@MiEscena" style="@EstiloEscena(_estado.Progreso)" @ref="_frameRef">
-                            <img class="bm-bg @(MiEscena == 0 ? "on" : "")" src="@Assets["escenarios/bosque-verde.svg"]" alt="" aria-hidden="true" />
-                            <img class="bm-bg @(MiEscena == 1 ? "on" : "")" src="@Assets["escenarios/bosque-lluvia.svg"]" alt="" aria-hidden="true" />
-                            <img class="bm-bg @(MiEscena == 2 ? "on" : "")" src="@Assets["escenarios/bosque-invierno.svg"]" alt="" aria-hidden="true" />
-                            <img class="bm-bg @(MiEscena == 3 ? "on" : "")" src="@Assets["escenarios/bosque-otono.svg"]" alt="" aria-hidden="true" />
+                            <img class="bm-bg @(MiEscena == 0 ? "on" : "")" src="@Assets["escenarios/bosque-verde.png"]" alt="" aria-hidden="true" />
+                            <img class="bm-bg @(MiEscena == 1 ? "on" : "")" src="@Assets["escenarios/bosque-lluvia.png"]" alt="" aria-hidden="true" />
+                            <img class="bm-bg @(MiEscena == 2 ? "on" : "")" src="@Assets["escenarios/bosque-invierno.png"]" alt="" aria-hidden="true" />
+                            <img class="bm-bg @(MiEscena == 3 ? "on" : "")" src="@Assets["escenarios/bosque-otono.png"]" alt="" aria-hidden="true" />
                             <canvas class="bm-canvas" @ref="_canvasRef" aria-label="Tablero del buscaminas"></canvas>
 
                             <button type="button" class="bm-fs-toggle" data-bm-fs
@@ -203,10 +203,10 @@
                 <div class="arena-player rival">
                     <div class="bm-board-area" @ref="_rivalAreaRef">
                         <div class="bm-board rival-board scene-@RivalEscena" style="@EstiloEscena(RivalProgreso)" @ref="_rivalFrameRef">
-                            <img class="bm-bg @(RivalEscena == 0 ? "on" : "")" src="@Assets["escenarios/bosque-verde.svg"]" alt="" aria-hidden="true" />
-                            <img class="bm-bg @(RivalEscena == 1 ? "on" : "")" src="@Assets["escenarios/bosque-lluvia.svg"]" alt="" aria-hidden="true" />
-                            <img class="bm-bg @(RivalEscena == 2 ? "on" : "")" src="@Assets["escenarios/bosque-invierno.svg"]" alt="" aria-hidden="true" />
-                            <img class="bm-bg @(RivalEscena == 3 ? "on" : "")" src="@Assets["escenarios/bosque-otono.svg"]" alt="" aria-hidden="true" />
+                            <img class="bm-bg @(RivalEscena == 0 ? "on" : "")" src="@Assets["escenarios/bosque-verde.png"]" alt="" aria-hidden="true" />
+                            <img class="bm-bg @(RivalEscena == 1 ? "on" : "")" src="@Assets["escenarios/bosque-lluvia.png"]" alt="" aria-hidden="true" />
+                            <img class="bm-bg @(RivalEscena == 2 ? "on" : "")" src="@Assets["escenarios/bosque-invierno.png"]" alt="" aria-hidden="true" />
+                            <img class="bm-bg @(RivalEscena == 3 ? "on" : "")" src="@Assets["escenarios/bosque-otono.png"]" alt="" aria-hidden="true" />
                             <canvas class="bm-canvas" @ref="_rivalCanvasRef" aria-label="Tablero del rival"></canvas>
                             @if (!RivalPresente)
                             {

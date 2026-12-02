@@ -45,8 +45,6 @@
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
     border-radius: 4px;
     margin-bottom: 0.5rem;
     color: var(--text-primary);
@@ -233,8 +231,6 @@
     background: var(--bg-card);
     border: 3px solid var(--pixel-border-strong);
     box-shadow: var(--shadow-card), inset 0 2px 0 var(--pixel-bevel);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
     border-radius: 4px;
     padding: 1rem;
     display: flex;
