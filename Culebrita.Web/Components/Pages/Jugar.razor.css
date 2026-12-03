@@ -729,3 +729,18 @@ button:disabled {
     font-size: 0.7rem;
     color: var(--text-secondary);
 }
+
+/* La cuenta atrás se mide con el tablero (en online hay dos tableros más pequeños) */
+.countdown-overlay {
+    container-type: size;
+}
+
+.countdown-overlay .countdown-number {
+    font-size: clamp(2rem, 24cqi, 5rem);
+}
+
+/* Modo claro: el reloj usaba el verde claro del modo oscuro y no se leía */
+[data-theme="light"] .card-time {
+    color: var(--accent-strong);
+    border-color: var(--accent-strong);
+}

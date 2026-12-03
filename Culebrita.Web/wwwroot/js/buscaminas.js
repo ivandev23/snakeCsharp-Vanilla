@@ -296,10 +296,13 @@
 
     function viewSetEngine(v, e) {
         v.e = e;
+        v.zoom = 1;
+        v.panX = v.panY = 0;
         v.revealAt = new Float64Array(e.total);
         v.particles = [];
         v.shake = 0;
         layoutView(v);
+        if (typeof game !== "undefined" && game.view === v) notifyZoom();
     }
 
     function layoutView(v) {
@@ -314,7 +317,10 @@
         const availH = v.opts.fixedHeight && v.opts.fixedHeight()
             ? Math.max(60, rect.height)
             : Math.max(160, v.opts.maxH ? v.opts.maxH() : window.innerHeight * 0.7);
-        v.transposed = e.cols > e.rows && availH > availW * 1.1; // móvil en vertical: el tablero ancho se gira
+        // Solo con la pantalla en vertical (móvil) se gira el tablero ancho; en escritorio nunca,
+        // aunque su hueco sea estrecho (p. ej. el tablero del rival en online)
+        const portrait = window.innerHeight > window.innerWidth;
+        v.transposed = e.cols > e.rows && portrait && availH > availW * 1.1;
         v.vcols = v.transposed ? e.rows : e.cols;
         v.vrows = v.transposed ? e.cols : e.rows;
         const cell = Math.max(10, Math.floor(Math.min(availW / v.vcols, availH / v.vrows)));
@@ -333,11 +339,54 @@
         }
         v.ctx = v.canvas.getContext("2d");
         v.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        v.zoom = Math.min(v.zoom || 1, maxZoom(v));
+        clampPan(v);
+    }
+
+    // ---------------- Zoom (cámara dentro del tablero) ----------------
+    // v.cell = tamaño que cabe en pantalla; con zoom se dibuja a v.cell * v.zoom y se desplaza (pan).
+    const viewCell = (v) => v.cell * (v.zoom || 1);
+    const maxZoom = (v) => Math.max(1, Math.min(4, 46 / Math.max(1, v.cell)));
+
+    function clampPan(v) {
+        const W = v.cell * v.vcols, H = v.cell * v.vrows, z = v.zoom || 1;
+        v.panX = Math.max(0, Math.min(W * z - W, v.panX || 0));
+        v.panY = Math.max(0, Math.min(H * z - H, v.panY || 0));
+    }
+
+    // Cambia el zoom manteniendo fijo el punto (cx, cy) del lienzo
+    function setZoom(v, z, cx, cy) {
+        if (!v || !v.e) return;
+        const old = v.zoom || 1;
+        const nz = Math.max(1, Math.min(maxZoom(v), z));
+        if (Math.abs(nz - old) < 1e-3) return;
+        const W = v.cell * v.vcols, H = v.cell * v.vrows;
+        if (cx == null) { cx = W / 2; cy = H / 2; }
+        v.panX = ((v.panX || 0) + cx) * (nz / old) - cx;
+        v.panY = ((v.panY || 0) + cy) * (nz / old) - cy;
+        v.zoom = nz;
+        clampPan(v);
+        notifyZoom();
+    }
+
+    function resetZoom(v) {
+        if (!v) return;
+        v.zoom = 1;
+        v.panX = v.panY = 0;
+        notifyZoom();
+    }
+
+    function notifyZoom() {
+        const z = game.view?.zoom || 1;
+        document.querySelectorAll("[data-bm-zoom-label]").forEach(el => { el.textContent = `${Math.round(z * 100)}%`; });
+        document.querySelectorAll("[data-bm-zoom='out'], [data-bm-zoom='reset']").forEach(el => { el.disabled = z <= 1.001; });
+        document.querySelectorAll("[data-bm-zoom='in']").forEach(el => { el.disabled = !game.view || z >= maxZoom(game.view) - 0.001; });
     }
 
     // Vista ↔ lógica (el tablero ancho se puede mostrar girado)
     function cellAt(v, px, py) {
-        const vx = Math.floor(px / v.cell), vy = Math.floor(py / v.cell);
+        const cs = viewCell(v);
+        const vx = Math.floor((px + (v.panX || 0)) / cs), vy = Math.floor((py + (v.panY || 0)) / cs);
         if (vx < 0 || vy < 0 || vx >= v.vcols || vy >= v.vrows) return -1;
         const x = v.transposed ? vy : vx, y = v.transposed ? vx : vy;
         return y * v.e.cols + x;
@@ -345,12 +394,13 @@
     function cellRect(v, i) {
         const x = i % v.e.cols, y = (i / v.e.cols) | 0;
         const vx = v.transposed ? y : x, vy = v.transposed ? x : y;
-        return [vx * v.cell, vy * v.cell];
+        const cs = viewCell(v);
+        return [vx * cs - (v.panX || 0), vy * cs - (v.panY || 0)];
     }
 
     function burst(v, i, colors, n = 22, power = 1) {
         const [x, y] = cellRect(v, i);
-        const c = v.cell;
+        const c = viewCell(v);
         for (let k = 0; k < n; k++) {
             const a = Math.random() * Math.PI * 2, s = (40 + Math.random() * 160) * power * (c / 24);
             v.particles.push({ x: x + c / 2, y: y + c / 2, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60 * power, life: 0.6 + Math.random() * 0.5, t: 0, size: (2 + Math.random() * 3) * (c / 24), color: colors[k % colors.length] });
@@ -503,8 +553,8 @@
     function renderView(v, now, dt) {
         const e = v.e;
         if (!e || !v.ctx) return;
-        const c = v.ctx, s = v.cell;
-        const W = s * v.vcols, H = s * v.vrows;
+        const c = v.ctx, s = viewCell(v);
+        const W = v.cell * v.vcols, H = v.cell * v.vrows;
         c.clearRect(0, 0, W, H);
 
         // Clima del escenario (se ve por las casillas abiertas)
@@ -526,6 +576,7 @@
 
         for (let i = 0; i < e.total; i++) {
             const [x, y] = cellRect(v, i);
+            if (x > W || y > H || x + s < 0 || y + s < 0) continue; // fuera de la vista (con zoom)
             const isOpen = v.mask ? v.mask[i] === 1 : e.st[i] === 1;
             const t = isOpen ? now - (v.revealAt ? v.revealAt[i] : 0) : -1;
 
@@ -749,13 +800,30 @@
         return [ev.clientX - r.left, ev.clientY - r.top];
     }
 
+    const touches = new Map(); // dedos sobre el tablero (para pellizcar)
+    let pinch = null;
+
     function onPointerDown(ev) {
         if (!game.e) return;
         ev.preventDefault();
         ac();
+        if (ev.pointerType !== "mouse") {
+            touches.set(ev.pointerId, [ev.clientX, ev.clientY]);
+            if (touches.size === 2) {
+                // Dos dedos: zoom y desplazamiento, nunca abre casillas
+                clearTimeout(game.longTimer);
+                if (game.pointer) game.pointer.used = true;
+                game.view.pressed = -1;
+                const [a, b] = [...touches.values()];
+                const [mx, my] = localPos({ clientX: (a[0] + b[0]) / 2, clientY: (a[1] + b[1]) / 2 });
+                pinch = { dist: Math.hypot(a[0] - b[0], a[1] - b[1]), zoom: game.view.zoom || 1, mx, my };
+                try { game.view.canvas.setPointerCapture(ev.pointerId); } catch { }
+                return;
+            }
+        }
         const [px, py] = localPos(ev);
         const i = cellAt(game.view, px, py);
-        game.pointer = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, i, button: ev.button, type: ev.pointerType, used: false };
+        game.pointer = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, lx: ev.clientX, ly: ev.clientY, i, button: ev.button, type: ev.pointerType, used: false, panning: false };
         game.view.pressed = canPlay() && i >= 0 && game.e.st[i] === 0 ? i : -1;
         clearTimeout(game.longTimer);
         if (ev.pointerType !== "mouse" && ev.button === 0) {
@@ -773,18 +841,52 @@
 
     function onPointerMove(ev) {
         if (!game.e) return;
+        const v = game.view;
+        if (touches.has(ev.pointerId)) touches.set(ev.pointerId, [ev.clientX, ev.clientY]);
+        if (pinch && touches.size >= 2) {
+            const [a, b] = [...touches.values()];
+            const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+            const [mx, my] = localPos({ clientX: (a[0] + b[0]) / 2, clientY: (a[1] + b[1]) / 2 });
+            setZoom(v, pinch.zoom * (d / Math.max(1, pinch.dist)), mx, my);
+            v.panX -= mx - pinch.mx; v.panY -= my - pinch.my; // los dos dedos también arrastran
+            pinch.mx = mx; pinch.my = my;
+            clampPan(v);
+            return;
+        }
         const [px, py] = localPos(ev);
-        const i = cellAt(game.view, px, py);
-        if (ev.pointerType === "mouse") game.view.hover = i;
+        const i = cellAt(v, px, py);
+        if (ev.pointerType === "mouse") v.hover = i;
         const p = game.pointer;
         if (p && p.id === ev.pointerId && Math.hypot(ev.clientX - p.x, ev.clientY - p.y) > 10) {
             clearTimeout(game.longTimer);
             p.used = true;
-            game.view.pressed = -1;
+            v.pressed = -1;
+            if ((v.zoom || 1) > 1.001 && p.button !== 2) p.panning = true;
         }
+        if (p && p.id === ev.pointerId && p.panning) {
+            v.panX -= ev.clientX - p.lx;
+            v.panY -= ev.clientY - p.ly;
+            clampPan(v);
+            v.canvas.style.cursor = "grabbing";
+        }
+        if (p && p.id === ev.pointerId) { p.lx = ev.clientX; p.ly = ev.clientY; }
+    }
+
+    function onWheel(ev) {
+        if (!game.view?.e || maxZoom(game.view) <= 1.001) return;
+        ev.preventDefault(); // la rueda sobre el tablero hace zoom (no mueve la página)
+        const [px, py] = localPos(ev);
+        setZoom(game.view, (game.view.zoom || 1) * Math.exp(-ev.deltaY * 0.0018), px, py);
     }
 
     function onPointerUp(ev) {
+        touches.delete(ev.pointerId);
+        if (pinch) {
+            if (touches.size < 2) pinch = null;
+            game.pointer = null;
+            return;
+        }
+        if (game.view) game.view.canvas.style.cursor = "";
         const p = game.pointer;
         game.pointer = null;
         clearTimeout(game.longTimer);
@@ -855,6 +957,15 @@
     }
 
     function onDocClick(ev) {
+        const zb = ev.target?.closest?.("[data-bm-zoom]");
+        if (zb && game.view) {
+            ev.preventDefault();
+            const k = zb.getAttribute("data-bm-zoom");
+            if (k === "in") setZoom(game.view, (game.view.zoom || 1) * 1.35);
+            else if (k === "out") setZoom(game.view, (game.view.zoom || 1) / 1.35);
+            else resetZoom(game.view);
+            return;
+        }
         if (ev.target?.closest?.("[data-bm-fs]")) {
             ev.preventDefault();
             ev.target.closest("button")?.blur();
@@ -866,6 +977,9 @@
         const tag = ev.target?.tagName;
         if (tag === "INPUT" || tag === "TEXTAREA" || ev.ctrlKey || ev.metaKey || ev.altKey) return;
         if ((ev.key === "f" || ev.key === "F") && !ev.repeat) toggleFs();
+        else if ((ev.key === "+" || ev.key === "=") && game.view) setZoom(game.view, (game.view.zoom || 1) * 1.35);
+        else if ((ev.key === "-" || ev.key === "_") && game.view) setZoom(game.view, (game.view.zoom || 1) / 1.35);
+        else if (ev.key === "0" && game.view) resetZoom(game.view);
         else if (ev.key === "Escape" && game.pseudoFs) toggleFs();
     }
 
@@ -1106,6 +1220,7 @@
             canvas.addEventListener("pointercancel", onPointerUp);
             canvas.addEventListener("pointerleave", onPointerLeave);
             canvas.addEventListener("contextmenu", e => e.preventDefault());
+            canvas.addEventListener("wheel", onWheel, { passive: false });
             document.addEventListener("click", onDocClick, true);
             document.addEventListener("fullscreenchange", onFsChange);
             window.addEventListener("keydown", onKey);
@@ -1190,7 +1305,7 @@
             const e = game.e, v = game.view;
             if (!e || !v) return null;
             const r = v.canvas.getBoundingClientRect();
-            const point = (i) => { const [x, y] = cellRect(v, i); return [r.left + x + v.cell / 2, r.top + y + v.cell / 2]; };
+            const point = (i) => { const [x, y] = cellRect(v, i); return [r.left + x + viewCell(v) / 2, r.top + y + viewCell(v) / 2]; };
             return { mines: Array.from(e.mine), st: Array.from(e.st), point, total: e.total };
         },
 
@@ -1206,6 +1321,7 @@
                 cv.removeEventListener("pointerup", onPointerUp);
                 cv.removeEventListener("pointercancel", onPointerUp);
                 cv.removeEventListener("pointerleave", onPointerLeave);
+                cv.removeEventListener("wheel", onWheel);
             }
             document.removeEventListener("click", onDocClick, true);
             document.removeEventListener("fullscreenchange", onFsChange);

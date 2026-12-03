@@ -976,3 +976,99 @@
         display: none;
     }
 }
+
+/* ---------------------------------------------------------------- Zoom del tablero */
+.bm-zoom {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    z-index: 4;
+    display: inline-flex;
+    border-radius: 6px;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    background: rgba(7, 11, 20, 0.72);
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+    opacity: 0.8;
+    transition: opacity 0.15s ease;
+}
+
+.bm-zoom:hover,
+.bm-zoom:focus-within {
+    opacity: 1;
+}
+
+.bm-zoom button {
+    min-width: 30px;
+    height: 30px;
+    padding: 0 0.35rem;
+    border: 0;
+    background: transparent;
+    color: #f8fafc;
+    font-family: "Silkscreen", monospace;
+    font-size: 0.95rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.bm-zoom button + button {
+    border-left: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.bm-zoom button:hover:not(:disabled) {
+    background: rgba(16, 185, 129, 0.3);
+}
+
+.bm-zoom button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.bm-zoom .bm-zoom-label {
+    min-width: 46px;
+    font-size: 0.62rem;
+}
+
+/* En online tu tablero ocupa más que el del rival (el tuyo es el que juegas) */
+.bm-arena.is-online .arena-player.me {
+    flex: 1.55 1 0;
+}
+
+.bm-arena.is-online .arena-player.rival {
+    flex: 1 1 0;
+}
+
+/* Mientras hay un aviso encima del tablero (ganaste, boom, sala…), los controles de zoom se apartan */
+.bm-board:has(.bm-overlay:not(.light)) .bm-zoom {
+    display: none;
+}
+
+/* Avisos en tableros pequeños (móvil, online): todo se ajusta al tamaño del tablero */
+.bm-board .bm-overlay {
+    container-type: size;
+}
+
+@container (max-height: 360px) {
+    .bm-overlay .overlay-card {
+        gap: 0.4rem;
+    }
+
+    .bm-overlay .overlay-title {
+        font-size: 1.15rem;
+        margin: 0;
+    }
+
+    .bm-overlay .overlay-subtitle {
+        font-size: 0.78rem;
+    }
+
+    .bm-overlay .overlay-card .btn-primary,
+    .bm-overlay .overlay-card .btn-secondary {
+        padding: 0.5rem 0.8rem;
+        font-size: 0.7rem;
+    }
+}
+
+.countdown-number {
+    font-size: clamp(2.2rem, 22cqi, 5rem);
+}

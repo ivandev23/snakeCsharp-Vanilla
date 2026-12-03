@@ -49,6 +49,8 @@
     const OBSTACLE_EVERY = 5;          // un bloque nuevo cada 5 puntos
     const OBSTACLE_SAFE_DIST = 4;      // nunca aparece pegado a la cabeza
     const OBSTACLE_MAX_RATIO = 0.06;   // como mucho el 6 % del tablero
+    const BLOCK_WARN_MS = 1700;        // aviso en rojo (3x3) antes de que caiga
+    const BLOCK_FALL_MS = 340;         // la caída ocupa el final del aviso
 
     // Generador de números para las manzanas (en online se usa uno con semilla compartida)
     let rngFn = Math.random;
@@ -76,6 +78,7 @@
         dirQueue: [],
         food: { x: 14, y: 10, kind: "cereza" },
         obstacles: [],      // bloques fijos (modo Extremo): chocar con uno es perder
+        pendingBlocks: [],  // bloques avisados que aún no han caído: { x, y, ticksLeft, fallTicks }
         moves: 0,           // pasos dados: da identidad a cada segmento (rayas, arcoíris…)
         lastEatAt: 0,
         state: "Inicio", // Inicio | Jugando | Pausado | GameOver | Victoria
@@ -111,6 +114,11 @@
     }
 
     const isObstacle = (pt) => engine.obstacles.some(o => o.x === pt.x && o.y === pt.y);
+    const isPendingBlock = (pt) => engine.pendingBlocks.some(o => o.x === pt.x && o.y === pt.y);
+    const freeForFood = (pt) => !engineContains(pt, false) && !isObstacle(pt) && !isPendingBlock(pt);
+
+    // Distancia al borde (0 = casilla pegada a la pared)
+    const ringOf = (x, y) => Math.min(x, y, engine.cols - 1 - x, engine.rows - 1 - y);
 
     function engineSpawnFood() {
         const total = engine.cols * engine.rows - engine.obstacles.length;
@@ -123,10 +131,15 @@
                     x: Math.floor(rngFn() * engine.cols),
                     y: Math.floor(rngFn() * engine.rows)
                 };
-                if (!engineContains(cand, false) && !isObstacle(cand)) {
-                    engine.food = { ...cand, kind };
-                    return true;
-                }
+                if (!freeForFood(cand)) continue;
+                // Un reparto uniforme pone ~1 de cada 5 frutas pegada a la pared (y casi 2 de cada 5
+                // a 2 casillas o menos), que obliga a ir al borde. Se descartan casi todas las del borde
+                // y parte de la segunda fila; si el tablero está lleno, vale cualquiera.
+                const ring = ringOf(cand.x, cand.y);
+                const reject = ring === 0 ? 0.85 : ring === 1 ? 0.45 : 0;
+                if (i < 200 && reject && rngFn() < reject) continue;
+                engine.food = { ...cand, kind };
+                return true;
             }
         }
 
@@ -134,7 +147,7 @@
         for (let y = 0; y < engine.rows; y++) {
             for (let x = 0; x < engine.cols; x++) {
                 const p = { x, y };
-                if (!engineContains(p, false) && !isObstacle(p)) free.push(p);
+                if (freeForFood(p)) free.push(p);
             }
         }
         if (free.length === 0) return false;
@@ -142,30 +155,70 @@
         return true;
     }
 
-    // Bloque nuevo (Extremo): en una casilla libre, lejos de la cabeza y fuera de su camino inmediato
-    function engineSpawnObstacle(now) {
-        if (engine.obstacles.length >= Math.floor(engine.cols * engine.rows * OBSTACLE_MAX_RATIO)) return false;
+    // ¿Puede caer un bloque en (x, y)?  strict = al avisarlo (más margen); si no, al caer.
+    //  · nunca en la culebra, en otro bloque ni en otro aviso
+    //  · nunca en la fruta ni en sus 4 vecinas (no la encierra)
+    //  · lejos de la cabeza (4 casillas al avisar, 2 al caer)
+    //  · nunca en las casillas que tiene delante (6 al avisar, 3 al caer), mirando también el
+    //    giro que tenga en cola
+    function blockCellAllowed(x, y, strict, ignore = null) {
+        const p = { x, y };
+        if (x < 0 || y < 0 || x >= engine.cols || y >= engine.rows) return false;
+        if (engineContains(p, false) || isObstacle(p)) return false;
+        if (engine.pendingBlocks.some(o => o !== ignore && o.x === x && o.y === y)) return false;
+        if (Math.abs(x - engine.food.x) + Math.abs(y - engine.food.y) <= 1) return false;
         const head = engine.snake[0];
-        const dir = engine.dirQueue.length ? engine.dirQueue[engine.dirQueue.length - 1] : engine.dir;
+        if (Math.abs(x - head.x) + Math.abs(y - head.y) < (strict ? OBSTACLE_SAFE_DIST : 2)) return false;
+        const reach = strict ? 6 : 3;
+        const dirs = [engine.dir, ...engine.dirQueue];
+        for (const d of dirs) {
+            const ahead = d.dx !== 0
+                ? y === head.y && Math.sign(x - head.x) === d.dx && Math.abs(x - head.x) <= reach
+                : x === head.x && Math.sign(y - head.y) === d.dy && Math.abs(y - head.y) <= reach;
+            if (ahead) return false;
+        }
+        return true;
+    }
+
+    // Avisa un bloque nuevo (Extremo): primero un recuadro rojo de 3x3, luego cae en el centro
+    function engineSpawnObstacle() {
+        const limit = Math.floor(engine.cols * engine.rows * OBSTACLE_MAX_RATIO);
+        if (engine.obstacles.length + engine.pendingBlocks.length >= limit) return false;
         const cands = [];
         for (let y = 0; y < engine.rows; y++) {
             for (let x = 0; x < engine.cols; x++) {
-                const p = { x, y };
-                if (Math.abs(x - head.x) + Math.abs(y - head.y) < OBSTACLE_SAFE_DIST) continue;
-                // tampoco en las 6 casillas que tiene delante
-                const ahead = dir.dx !== 0
-                    ? y === head.y && Math.sign(x - head.x) === dir.dx && Math.abs(x - head.x) <= 6
-                    : x === head.x && Math.sign(y - head.y) === dir.dy && Math.abs(y - head.y) <= 6;
-                if (ahead) continue;
-                if (x === engine.food.x && y === engine.food.y) continue;
-                if (engineContains(p, false) || isObstacle(p)) continue;
-                cands.push(p);
+                if (blockCellAllowed(x, y, true)) cands.push({ x, y });
             }
         }
         if (!cands.length) return false;
         const pick = cands[Math.floor(rngFn() * cands.length)];
-        engine.obstacles.push({ x: pick.x, y: pick.y, born: now });
+        const tick = Math.max(30, engine.tickMs);
+        const warnTicks = Math.max(6, Math.ceil(BLOCK_WARN_MS / tick));
+        engine.pendingBlocks.push({
+            x: pick.x, y: pick.y,
+            ticksLeft: warnTicks,
+            fallTicks: Math.max(2, Math.min(warnTicks - 1, Math.ceil(BLOCK_FALL_MS / tick)))
+        });
         return true;
+    }
+
+    // Cada paso: los avisos avanzan; al llegar a 0 el bloque cae si la casilla sigue siendo segura.
+    // Si no (p. ej. la culebra está encima), espera y vuelve a caer en cuanto se despeja.
+    function engineAdvanceBlocks(now) {
+        let landed = false;
+        for (let k = engine.pendingBlocks.length - 1; k >= 0; k--) {
+            const pb = engine.pendingBlocks[k];
+            if (pb.ticksLeft > 0) pb.ticksLeft--;
+            if (pb.ticksLeft > 0) continue;
+            if (!blockCellAllowed(pb.x, pb.y, false, pb)) {
+                pb.ticksLeft = pb.fallTicks; // se queda avisando y repite la caída
+                continue;
+            }
+            engine.pendingBlocks.splice(k, 1);
+            engine.obstacles.push({ x: pb.x, y: pb.y, born: now });
+            landed = true;
+        }
+        return landed;
     }
 
     function syncEngineSnapshot(ateFood = false, eatenPos = null, resetClock = false) {
@@ -180,6 +233,7 @@
             snake: engine.snake.map(p => ({ x: p.x, y: p.y })),
             food: { x: engine.food.x, y: engine.food.y, kind: engine.food.kind },
             obstacles: engine.obstacles,
+            pendingBlocks: engine.pendingBlocks.map(o => ({ ...o })),
             moves: engine.moves,
             points: engine.points,
             lastEatAt: engine.lastEatAt,
@@ -252,6 +306,7 @@
         engine.points = 0;
         engine.tickMs = engine.diff.tickMs;
         engine.obstacles = [];
+        engine.pendingBlocks = [];
         engine.moves = 0;
         engine.lastEatAt = 0;
         myGulps.length = 0;
@@ -288,6 +343,7 @@
         engine.snake = engine.snake.map(p => ({ x: p.x + ox, y: p.y + oy }));
         engine.prevSnake = engine.prevSnake.map(p => ({ x: p.x + ox, y: p.y + oy }));
         engine.obstacles = engine.obstacles.map(o => ({ ...o, x: o.x + ox, y: o.y + oy }));
+        engine.pendingBlocks = engine.pendingBlocks.map(o => ({ ...o, x: o.x + ox, y: o.y + oy }));
         return oldFood ? { x: oldFood.x + ox, y: oldFood.y + oy } : null;
     }
 
@@ -351,6 +407,9 @@
         engine.snake.unshift(nextHead);
         if (!ate) engine.snake.pop();
         engine.moves++;
+        if (engine.pendingBlocks.length && engineAdvanceBlocks(now)) {
+            window.snakeAudio?.playTurn?.(); // golpe al caer
+        }
 
         let eatenPos = null;
         let bannerText = null;
@@ -374,9 +433,9 @@
 
             // Extremo: cada 5 puntos cae un bloque que mata
             if (engine.diff.key === "Extremo" && engine.points % OBSTACLE_EVERY === 0 && engine.state !== "Victoria") {
-                if (engineSpawnObstacle(now)) {
+                if (engineSpawnObstacle()) {
                     window.snakeAudio?.playTurn?.();
-                    if (engine.obstacles.length === 1) {
+                    if (engine.obstacles.length + engine.pendingBlocks.length === 1) {
                         bannerText = "¡Cuidado con los bloques!";
                         bannerClass = "storm-warning-text";
                     }
@@ -1026,19 +1085,86 @@
     }
 
     // ---------------- Bloques (Extremo) ----------------
+    // Aviso: recuadro rojo de 3x3 que parpadea (más rápido cuanto más cerca está) y, al final,
+    // el bloque cae desde arriba sobre la casilla central con su sombra creciendo.
+    function drawBlockWarnings(list, cell, t, now, cols, rows, targetCtx = ctx) {
+        if (!list || !list.length) return;
+        for (const pb of list) {
+            const x0 = Math.max(0, pb.x - 1), y0 = Math.max(0, pb.y - 1);
+            const x1 = Math.min(cols - 1, pb.x + 1), y1 = Math.min(rows - 1, pb.y + 1);
+            const left = Math.max(0, pb.ticksLeft - t);           // pasos que faltan (continuo)
+            const speed = left < pb.fallTicks * 2 ? 0.03 : 0.014; // parpadea más rápido al final
+            const pulse = 0.5 + 0.5 * Math.sin(now * speed);
+            const X = x0 * cell, Y = y0 * cell, Wd = (x1 - x0 + 1) * cell, Hd = (y1 - y0 + 1) * cell;
+            targetCtx.save();
+            targetCtx.fillStyle = `rgba(239, 68, 68, ${0.14 + pulse * 0.16})`;
+            targetCtx.fillRect(X, Y, Wd, Hd);
+            // borde discontinuo pixel
+            targetCtx.strokeStyle = `rgba(254, 202, 202, ${0.55 + pulse * 0.45})`;
+            targetCtx.lineWidth = Math.max(1.5, cell * 0.08);
+            targetCtx.setLineDash([Math.max(3, cell * 0.28), Math.max(2, cell * 0.18)]);
+            targetCtx.lineDashOffset = -now * 0.02;
+            targetCtx.strokeRect(X + 1, Y + 1, Wd - 2, Hd - 2);
+            targetCtx.setLineDash([]);
+            // casilla central marcada con una X
+            const cx = (pb.x + 0.5) * cell, cy = (pb.y + 0.5) * cell, r = cell * 0.26;
+            targetCtx.strokeStyle = `rgba(239, 68, 68, ${0.7 + pulse * 0.3})`;
+            targetCtx.lineWidth = Math.max(1.5, cell * 0.1);
+            targetCtx.beginPath();
+            targetCtx.moveTo(cx - r, cy - r); targetCtx.lineTo(cx + r, cy + r);
+            targetCtx.moveTo(cx + r, cy - r); targetCtx.lineTo(cx - r, cy + r);
+            targetCtx.stroke();
+            // caída: últimos pasos del aviso
+            if (left <= pb.fallTicks) {
+                const p = Math.min(1, Math.max(0, 1 - left / pb.fallTicks)); // 0 arriba → 1 en el suelo
+                const ease = p * p;                                          // acelera como si cayera
+                const lift = (1 - ease) * cell * 5;
+                targetCtx.fillStyle = `rgba(0, 0, 0, ${0.15 + p * 0.35})`;
+                targetCtx.beginPath();
+                targetCtx.ellipse(cx, cy + cell * 0.3, cell * (0.18 + p * 0.3), cell * (0.06 + p * 0.1), 0, 0, Math.PI * 2);
+                targetCtx.fill();
+                targetCtx.restore();
+                drawStoneBlock(pb.x * cell, pb.y * cell - lift, cell, targetCtx, 0.55 + p * 0.45);
+                continue;
+            }
+            targetCtx.restore();
+        }
+    }
+
     function drawObstacles(list, cell, now, targetCtx = ctx) {
         if (!list || !list.length) return;
         for (const o of list) {
             const age = o.born ? now - o.born : 9999;
-            const drop = age < 260 ? 1 - age / 260 : 0;           // cae desde arriba
-            const warn = age < 1500 ? 0.5 + 0.5 * Math.sin(age * 0.025) : 0; // parpadeo rojo al aparecer
-            const x = o.x * cell, y = o.y * cell - drop * cell * 1.4;
+            const x = o.x * cell, y = o.y * cell;
+            if (age < 320) {
+                // impacto: polvo que sale hacia los lados
+                const k = age / 320;
+                targetCtx.save();
+                targetCtx.globalAlpha = 1 - k;
+                targetCtx.fillStyle = "#d6d3d1";
+                const r = cell * (0.4 + k * 0.7);
+                for (let n = 0; n < 6; n++) {
+                    const a = Math.PI + (n / 5) * Math.PI;
+                    const sz = Math.max(1.5, cell * 0.12 * (1 - k));
+                    targetCtx.fillRect(x + cell / 2 + Math.cos(a) * r - sz / 2, y + cell * 0.85 + Math.sin(a) * r * 0.35 - sz / 2, sz, sz);
+                }
+                targetCtx.restore();
+            }
+            const squash = age < 160 ? Math.sin((age / 160) * Math.PI) * 0.16 : 0; // se aplasta al caer
+            drawStoneBlock(x - cell * squash / 2, y + cell * squash, cell, targetCtx, 1, 1 + squash, 1 - squash);
+        }
+    }
+
+    function drawStoneBlock(x0, y0, cell, targetCtx, alpha = 1, sx = 1, sy = 1) {
+        {
+            const x = x0, y = y0;
             const pad = cell * 0.06, s = cell - pad * 2;
             targetCtx.save();
-            targetCtx.globalAlpha = 1 - drop * 0.6;
-            if (warn > 0) {
-                targetCtx.fillStyle = `rgba(239, 68, 68, ${0.25 + warn * 0.35})`;
-                targetCtx.fillRect(o.x * cell - cell * 0.12, o.y * cell - cell * 0.12, cell * 1.24, cell * 1.24);
+            targetCtx.globalAlpha = alpha;
+            if (sx !== 1 || sy !== 1) {
+                targetCtx.translate(x, y);
+                targetCtx.scale(sx, sy);
+                targetCtx.translate(-x, -y);
             }
             // piedra con bisel pixel
             targetCtx.fillStyle = "#1e1b2e";
@@ -1491,6 +1617,7 @@
             if (visShift !== 0) {
                 ctx.translate(-visShift * cell, -visShift * cell);
             }
+            drawBlockWarnings(currentSnapshot.pendingBlocks, cell, t, now, cols, rows);
             drawObstacles(currentSnapshot.obstacles, cell, now);
             if (currentSnapshot.state !== "Victoria") {
                 drawApple(currentSnapshot.food, cell, now, ctx, currentSnapshot.points || 0);
@@ -1867,6 +1994,7 @@
             f: [engine.food.x, engine.food.y],
             fk: engine.food.kind,
             o: flat(engine.obstacles),
+            pw: engine.pendingBlocks.flatMap(o => [o.x, o.y, o.ticksLeft, o.fallTicks]),
             mv: engine.moves,
             sk: [skin.pattern, skin.eyes, skin.accessory],
             d: [engine.dir.dx, engine.dir.dy],
@@ -1940,6 +2068,7 @@
             prevSnake: unflat(m.ps),
             food: { x: m.f?.[0] ?? 0, y: m.f?.[1] ?? 0, kind: m.fk || "cereza" },
             obstacles: unflat(m.o),
+            pendingBlocks: (() => { const out = []; const a = m.pw || []; for (let i = 0; i + 3 < a.length; i += 4) out.push({ x: a[i], y: a[i + 1], ticksLeft: a[i + 2], fallTicks: a[i + 3] }); return out; })(),
             moves: m.mv || 0,
             gulps: r.gulps,
             lastEatAt: r.lastEatAt,
@@ -2008,6 +2137,7 @@
         drawGrid(size, cam.cols, cam.cols, r.ctx, size, cam.shift, snap.cols, snap.rows);
         r.ctx.save();
         if (cam.shift !== 0) r.ctx.translate(-cam.shift * cell, -cam.shift * cell);
+        drawBlockWarnings(snap.pendingBlocks, cell, t, now, snap.cols, snap.rows, r.ctx);
         drawObstacles(snap.obstacles, cell, now, r.ctx);
         drawApple(snap.food, cell, now, r.ctx, snap.points || 0);
         drawSnake(snap, cell, t, r.ctx, snap.pal || RIVAL_PALETTE, now);
@@ -2195,7 +2325,7 @@
         // Solo para pruebas: localStorage.snake_debug = "1"
         _debug() {
             try { if (localStorage.getItem("snake_debug") !== "1") return null; } catch { return null; }
-            return { engine, turn: (d) => enqueueEngineDirection(d) };
+            return { engine, turn: (d) => enqueueEngineDirection(d), spawnFood: () => engineSpawnFood() };
         },
 
         // ---- Personalización ----

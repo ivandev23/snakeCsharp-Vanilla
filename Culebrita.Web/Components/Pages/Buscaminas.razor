@@ -87,6 +87,11 @@
                             <img class="bm-bg @(MiEscena == 3 ? "on" : "")" src="@Assets["escenarios/bosque-otono.png"]" alt="" aria-hidden="true" />
                             <canvas class="bm-canvas" @ref="_canvasRef" aria-label="Tablero del buscaminas"></canvas>
 
+                            <div class="bm-zoom" role="group" aria-label="Zoom del tablero">
+                                <button type="button" data-bm-zoom="out" title="Alejar (tecla -)" aria-label="Alejar" disabled>−</button>
+                                <button type="button" data-bm-zoom="reset" class="bm-zoom-label" title="Ver todo el tablero (tecla 0)" aria-label="Restablecer zoom" disabled><span data-bm-zoom-label>100%</span></button>
+                                <button type="button" data-bm-zoom="in" title="Acercar (tecla +, rueda o pellizco)" aria-label="Acercar">+</button>
+                            </div>
                             <button type="button" class="bm-fs-toggle" data-bm-fs
                                     title="@(_pantallaCompleta ? "Salir de pantalla completa (F o Esc)" : "Pantalla completa (F)")"
                                     aria-label="@(_pantallaCompleta ? "Salir de pantalla completa" : "Pantalla completa")">
@@ -253,8 +258,8 @@
             </div>
 
             <p class="bm-hint">
-                <span class="hint-desktop"><strong>Clic</strong> abre • <strong>Clic derecho</strong> pone bandera • <strong>Clic en un número</strong> con sus banderas abre las vecinas • <strong>F</strong> pantalla completa</span>
-                <span class="hint-touch"><strong>Toca</strong> para abrir • <strong>Mantén pulsado</strong> para poner bandera (o usa el modo bandera) • Toca un número para abrir sus vecinas</span>
+                <span class="hint-desktop"><strong>Clic</strong> abre • <strong>Clic derecho</strong> pone bandera • <strong>Clic en un número</strong> con sus banderas abre las vecinas • <strong>F</strong> pantalla completa • <strong>Rueda</strong> o <strong>+ / −</strong> zoom y arrastra para moverte</span>
+                <span class="hint-touch"><strong>Toca</strong> para abrir • <strong>Mantén pulsado</strong> para poner bandera (o usa el modo bandera) • Toca un número para abrir sus vecinas • Pellizca para hacer zoom</span>
             </p>
         </section>
 
