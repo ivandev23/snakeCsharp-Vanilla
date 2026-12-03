@@ -744,3 +744,33 @@ button:disabled {
     color: var(--accent-strong);
     border-color: var(--accent-strong);
 }
+
+/* ===================================================================== PANTALLA COMPLETA · MODO CLARO
+   Tarjetas y barra superior claras (blanco translúcido + texto oscuro). El tablero sigue oscuro. */
+[data-theme="light"] .snake-arena[data-fs] .arena-scrim {
+    background:
+        linear-gradient(to bottom, rgba(238, 243, 249, 0.28), transparent 14%, transparent 82%, rgba(238, 243, 249, 0.22));
+}
+
+[data-theme="light"] .snake-arena[data-fs] .arena-card {
+    background: rgba(255, 255, 255, 0.92);
+    color: #0f172a;
+    box-shadow: 5px 5px 0 rgba(15, 23, 42, 0.35), inset 0 2px 0 rgba(255, 255, 255, 0.9);
+}
+
+[data-theme="light"] .snake-arena[data-fs] .hud-pill {
+    background: rgba(255, 255, 255, 0.92);
+    border-color: rgba(15, 23, 42, 0.28);
+    color: #0f172a;
+    box-shadow: 3px 3px 0 rgba(15, 23, 42, 0.3);
+}
+
+[data-theme="light"] .snake-arena[data-fs] .hud-mode {
+    border-color: #10b981;
+    color: #04664a;
+}
+
+[data-theme="light"] .snake-arena[data-fs] .hud-time {
+    border-color: #10b981;
+    color: #04664a;
+}

@@ -1072,3 +1072,33 @@
 .countdown-number {
     font-size: clamp(2.2rem, 22cqi, 5rem);
 }
+
+/* ===================================================================== PANTALLA COMPLETA · MODO CLARO
+   Tarjetas y barra superior claras (blanco translúcido + texto oscuro). El tablero sigue oscuro. */
+[data-theme="light"] .bm-arena[data-fs] .arena-scrim {
+    background:
+        linear-gradient(to bottom, rgba(238, 243, 249, 0.28), transparent 14%, transparent 82%, rgba(238, 243, 249, 0.22));
+}
+
+[data-theme="light"] .bm-arena[data-fs] .arena-card {
+    background: rgba(255, 255, 255, 0.92);
+    color: #0f172a;
+    box-shadow: 5px 5px 0 rgba(15, 23, 42, 0.35), inset 0 2px 0 rgba(255, 255, 255, 0.9);
+}
+
+[data-theme="light"] .bm-arena[data-fs] .hud-pill {
+    background: rgba(255, 255, 255, 0.92);
+    border-color: rgba(15, 23, 42, 0.28);
+    color: #0f172a;
+    box-shadow: 3px 3px 0 rgba(15, 23, 42, 0.3);
+}
+
+[data-theme="light"] .bm-arena[data-fs] .hud-mode {
+    border-color: #ef4444;
+    color: #b91c1c;
+}
+
+[data-theme="light"] .bm-arena[data-fs] .hud-time {
+    border-color: #10b981;
+    color: #04664a;
+}

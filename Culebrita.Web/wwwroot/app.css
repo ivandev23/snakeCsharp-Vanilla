@@ -2804,41 +2804,5 @@ html.tennis-fs-lock .bm-main {
 }
 
 /* ---------------------------------------------------------------- Pantalla completa de los juegos
-   El escenario de pantalla completa es oscuro en los dos temas (fondo del bosque / estadio), así
-   que dentro se usa la paleta oscura. En modo claro las tarjetas salían con texto oscuro sobre
-   fondo oscuro (puntos, escenario, velocidad…). */
-.snake-arena[data-fs],
-.bm-arena[data-fs],
-.tennis-stage[data-fs] {
-    --text-primary: #f1f5f9;
-    --text-secondary: #94a3b8;
-    --accent: #10b981;
-    --accent-strong: #34d399;
-    --accent-contrast: #042f2e;
-    --bg-card: rgba(15, 23, 42, 0.82);
-    --bg-card-subtle: rgba(30, 41, 59, 0.65);
-    --border-color: rgba(148, 163, 184, 0.16);
-    --pixel-border: #334155;
-    --pixel-border-strong: #475569;
-    --pixel-shadow: #03060c;
-    --pixel-bevel: rgba(255, 255, 255, 0.12);
-    color: var(--text-primary);
-}
-
-/* Reglas del modo claro que no aplican dentro del escenario oscuro */
-html[data-theme="light"] [data-fs] .scene-chip {
-    color: var(--scene);
-}
-
-html[data-theme="light"] [data-fs] .speed-chip {
-    color: #facc15;
-}
-
-html[data-theme="light"] [data-fs] .card-stat {
-    color: #fca5a5;
-}
-
-html[data-theme="light"] [data-fs] .card-time {
-    color: #34d399;
-    border-color: #10b981;
-}
+   Respeta el tema: en modo oscuro tarjetas y paneles oscuros; en modo claro, blancos translúcidos
+   con texto oscuro (lo define cada página en su .razor.css). El tablero siempre es oscuro. */
