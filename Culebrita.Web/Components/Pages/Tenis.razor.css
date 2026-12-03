@@ -1186,3 +1186,56 @@
         display: inline;
     }
 }
+
+/* ===================================================================== PANTALLA COMPLETA · MODO CLARO
+   Paneles laterales y barra de ayuda claros; la cancha (canvas) no cambia. */
+[data-theme="light"] .tennis-stage[data-fs] .fs-panel {
+    background: rgba(255, 255, 255, 0.92);
+    color: #0f172a;
+    box-shadow: 5px 5px 0 rgba(15, 23, 42, 0.35), inset 0 2px 0 rgba(255, 255, 255, 0.9);
+}
+
+[data-theme="light"] .tennis-stage[data-fs] .fs-mode {
+    color: #334155;
+    background: rgba(15, 23, 42, 0.06);
+}
+
+[data-theme="light"] .tennis-stage[data-fs] .fs-timer {
+    color: #04664a;
+    background: rgba(16, 185, 129, 0.12);
+}
+
+[data-theme="light"] .tennis-stage[data-fs] .fs-timer strong {
+    color: #04664a;
+}
+
+[data-theme="light"] .tennis-stage[data-fs] .fs-left .fs-label { color: #1d4ed8; }
+[data-theme="light"] .tennis-stage[data-fs] .fs-right .fs-label { color: #b91c1c; }
+
+[data-theme="light"] .tennis-stage[data-fs] .fs-stat {
+    background: #f1f5f9;
+    border-color: rgba(15, 23, 42, 0.16);
+    color: #475569;
+}
+
+[data-theme="light"] .tennis-stage[data-fs] .fs-stat strong {
+    color: #0f172a;
+}
+
+[data-theme="light"] .tennis-stage[data-fs] .fs-stat.highlight {
+    background: var(--fs-accent-soft);
+    border-color: var(--fs-accent);
+}
+
+[data-theme="light"] .tennis-stage[data-fs] .fs-stat.highlight strong {
+    color: #04664a;
+}
+
+[data-theme="light"] .tennis-stage[data-fs] .serve-hint-bar {
+    background: rgba(255, 255, 255, 0.92);
+    color: #0f172a;
+}
+
+[data-theme="light"] .tennis-stage[data-fs] .fs-foot {
+    color: #475569;
+}
