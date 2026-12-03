@@ -46,8 +46,8 @@
     --grid-line: rgba(15, 23, 42, 0.065);
     --text-primary: #0f172a;
     --text-secondary: #475569;
-    --accent: #059669;
-    --accent-strong: #10b981;
+    --accent: #04664a;          /* verde oscuro: 7:1 como texto sobre blanco y ≥4,8:1 en botones activos */
+    --accent-strong: #04664a;   /* y como fondo de botón con texto blanco (7:1) */
     --accent-contrast: #ffffff;
     --snake-head: #22c55e;
     --snake-body: #059669;
@@ -2780,4 +2780,25 @@ html.tennis-fs-lock .bm-main {
     overflow-wrap: anywhere;
     text-wrap: balance;
     padding: 0;
+}
+
+/* ---------------------------------------------------------------- Avisos encima de los tableros
+   Su fondo es SIEMPRE oscuro (deja ver el juego detrás), así que dentro se usa la paleta oscura
+   en los dos temas. Antes, en modo claro, el texto salía oscuro sobre oscuro y no se leía. */
+.snake-arena .board-overlay,
+.tennis-overlay,
+.bm-overlay {
+    --text-primary: #f1f5f9;
+    --text-secondary: #cbd5e1;
+    --accent: #10b981;
+    --accent-strong: #34d399;
+    --accent-contrast: #042f2e;
+    --bg-card: rgba(15, 23, 42, 0.82);
+    --bg-card-subtle: rgba(30, 41, 59, 0.85);
+    --border-color: rgba(148, 163, 184, 0.16);
+    --pixel-border: #334155;
+    --pixel-border-strong: #64748b;
+    --pixel-shadow: #03060c;
+    --pixel-bevel: rgba(255, 255, 255, 0.12);
+    color: var(--text-primary);
 }
