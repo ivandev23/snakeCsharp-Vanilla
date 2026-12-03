@@ -1037,3 +1037,38 @@
 .bm-arena.is-online .arena-player.rival {
     flex: 1 1 0;
 }
+
+/* Mientras hay un aviso encima del tablero (ganaste, boom, sala…), los controles de zoom se apartan */
+.bm-board:has(.bm-overlay:not(.light)) .bm-zoom {
+    display: none;
+}
+
+/* Avisos en tableros pequeños (móvil, online): todo se ajusta al tamaño del tablero */
+.bm-board .bm-overlay {
+    container-type: size;
+}
+
+@container (max-height: 360px) {
+    .bm-overlay .overlay-card {
+        gap: 0.4rem;
+    }
+
+    .bm-overlay .overlay-title {
+        font-size: 1.15rem;
+        margin: 0;
+    }
+
+    .bm-overlay .overlay-subtitle {
+        font-size: 0.78rem;
+    }
+
+    .bm-overlay .overlay-card .btn-primary,
+    .bm-overlay .overlay-card .btn-secondary {
+        padding: 0.5rem 0.8rem;
+        font-size: 0.7rem;
+    }
+}
+
+.countdown-number {
+    font-size: clamp(2.2rem, 22cqi, 5rem);
+}

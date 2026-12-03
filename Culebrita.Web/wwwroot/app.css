@@ -2755,3 +2755,29 @@ html.tennis-fs-lock .bm-main {
         scrollbar-width: thin;
     }
 }
+
+/* ---------------------------------------------------------------- Avisos grandes del tablero
+   El tamaño sale del ANCHO DEL TABLERO (unidades de contenedor), no de la ventana: así el texto
+   nunca se sale del tablero cuando no está en pantalla completa, y se parte en líneas centradas. */
+.storm-warning-layer {
+    container-type: inline-size;
+    flex-direction: column;
+    gap: 0.15em;
+    padding: 0 6%;
+    box-sizing: border-box;
+}
+
+.storm-warning-text,
+.winter-warning-text,
+.autumn-warning-text,
+.record-warning-text {
+    display: block;
+    max-width: 100%;
+    font-size: clamp(1rem, 8.5cqi, 2.7rem);
+    letter-spacing: clamp(0.04em, 0.8cqi, 0.14em);
+    line-height: 1.15;
+    text-align: center;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    padding: 0;
+}

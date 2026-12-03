@@ -63,7 +63,11 @@
                         @if (!string.IsNullOrEmpty(_textoAvisoFase))
                         {
                             <div class="storm-warning-layer" @key="_avisoFaseKey" aria-live="polite">
-                                <span class="@_claseAvisoFase">@_textoAvisoFase</span>
+                                @* "Viento de otoño • ¡Felicidades!" → una línea por parte *@
+                                @foreach (var parte in _textoAvisoFase.Split(" • ", StringSplitOptions.RemoveEmptyEntries))
+                                {
+                                    <span class="@_claseAvisoFase">@parte</span>
+                                }
                             </div>
                         }
 
