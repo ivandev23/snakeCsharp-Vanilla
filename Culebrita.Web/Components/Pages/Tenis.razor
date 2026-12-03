@@ -99,7 +99,7 @@
         <section class="tennis-court-col">
             <div class="pixel-scoreboard-outside" aria-live="polite">
                 <div class="scoreboard-timer-bar">
-                    <div class="timer-pill @(_hud.Phase == "rally" || _hud.Phase == "serve_wait" || _hud.Phase == "serve_toss" || _hud.Phase == "point_pause" || _hud.Phase == "fault_pause" || _hud.Phase == "toss_drop" ? "running" : "")">
+                    <div class="timer-pill @(_hud.Phase == "rally" || _hud.Phase == "serve_wait" || _hud.Phase == "serve_toss" || _hud.Phase == "point_pause" || _hud.Phase == "toss_drop" ? "running" : "")">
                         <span class="timer-label inline-icon-label">
                             <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                                 <use href="@($"{Assets["icons.svg"]}#clock")" />
@@ -268,7 +268,7 @@
                         <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                             <use href="@($"{Assets["icons.svg"]}#tennis")" />
                         </svg>
-                        <span><strong>@(_hud.SecondServe ? "2º saque" : "Saque") P@_hud.Server:</strong>@(_hud.SecondServe ? " ¡si fallas es doble falta! " : "") <span class="hint-desktop">@(_hud.Server == 1 && _modo != "pvp" ? "Apunta con el cursor y haz Clic o pulsa Espacio para lanzar." : $"Pulsa {(_hud.Server == 1 ? "Espacio / Z" : "Enter")} para lanzar la pelota.")</span><span class="hint-touch">Toca GOLPEAR para lanzar la pelota.</span></span>
+                        <span><strong>Saque P@_hud.Server:</strong> <span class="hint-desktop">@(_hud.Server == 1 && _modo != "pvp" ? "Apunta con el cursor y haz Clic o pulsa Espacio para lanzar." : $"Pulsa {(_hud.Server == 1 ? "Espacio / Z" : "Enter")} para lanzar la pelota.")</span><span class="hint-touch">Toca GOLPEAR para lanzar la pelota.</span></span>
                     </span>
                 }
                 else if (_hud.Phase == "serve_toss" && (_hud.Server == 1 || _modo == "pvp"))
@@ -282,11 +282,7 @@
                 }
                 else if (_hud.Phase == "toss_drop")
                 {
-                    <span><strong>Sin golpear</strong> • Dejaste caer el lanzamiento: no es falta, se repite el @(_hud.SecondServe ? "segundo saque" : "saque").</span>
-                }
-                else if (_hud.Phase == "fault_pause")
-                {
-                    <span><strong>@(_hud.SecondServe ? "¡Falta!" : "Let")</strong> • @(_hud.SecondServe ? "El saque debe botar en el cuadro de saque cruzado. Viene el segundo saque." : "La bola tocó la red y cayó dentro: se repite el saque.")</span>
+                    <span><strong>Sin golpear</strong> • Dejaste caer el lanzamiento: se repite el saque.</span>
                 }
                 else if (_hud.Phase == "rally")
                 {
@@ -1389,7 +1385,6 @@
         public int P2Sets { get; set; }
         public int Winner { get; set; }
         public int RallyHits { get; set; }
-        public bool SecondServe { get; set; }
         public int ElapsedMs { get; set; }
         public int MatchId { get; set; }
     }

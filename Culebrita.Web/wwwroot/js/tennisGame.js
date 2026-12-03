@@ -709,8 +709,7 @@
             cpuServeDelay: 0.75,
             cpuReactionTimer: 0,
             cpuAimError: 0,
-            rallyHits: 0,
-            secondServe: false // tras una falta: el siguiente es el segundo saque
+            rallyHits: 0
         };
     }
 
@@ -739,7 +738,6 @@
             p2Sets: state.p2.sets,
             winner: state.winner,
             rallyHits: state.rallyHits,
-            secondServe: !!state.secondServe,
             elapsedMs: Math.max(0, Math.round((state.elapsedSeconds || 0) * 1000)),
             matchId: state.matchId || 0
         }).catch(() => {});
@@ -791,48 +789,6 @@
                 color
             });
         }
-    }
-
-    // ---------- Reglas del saque (como en el tenis real) ----------
-    // El saque debe botar en el cuadro de saque CRUZADO del rival: entre la red y la línea de saque
-    // (|y| <= 0.52) y entre la línea central y la lateral de individuales (|x| <= 0.76).
-    // · Falla → "FALTA" y segundo saque. · Falla el segundo → "DOBLE FALTA" (punto al que resta).
-    // · Toca la red y cae dentro → "LET": se repite ese saque sin contar falta.
-    const SERVICE_LINE = 0.52;
-    const SINGLES_LINE = 0.76;
-    const LINE_TOL = 0.02;       // la línea es buena
-    const NET_CORD = 2.6;        // margen sobre la cinta en el que la bola "roza" la red
-
-    function inServiceBox(x, y, server, side) {
-        const sx = server === 1 ? -side : side;  // cuadro cruzado
-        const sy = server === 1 ? -1 : 1;
-        const ax = x * sx, ay = y * sy;
-        return ax >= -LINE_TOL && ax <= SINGLES_LINE + LINE_TOL && ay >= 0 && ay <= SERVICE_LINE + LINE_TOL;
-    }
-
-    function serveFault(reason) {
-        const receiver = state.server === 1 ? 2 : 1;
-        state.ball.dead = true;
-        if (!state.secondServe) {
-            state.secondServe = true;
-            state.phase = "fault_pause";
-            state.pauseTimer = 1.45;
-            showCallout(`${reason}\nSEGUNDO SAQUE`, "#fde047", 1.45);
-            sfxWhistle(false);
-        } else {
-            state.secondServe = false;
-            awardPoint(receiver, "¡DOBLE FALTA!");
-        }
-        pushHud();
-    }
-
-    function serveLet() {
-        state.ball.dead = true;
-        state.phase = "fault_pause";
-        state.pauseTimer = 1.25;
-        showCallout(state.secondServe ? "¡LET!\nREPITE EL 2º SAQUE" : "¡LET!\nREPITE EL SAQUE", "#93c5fd", 1.25);
-        sfxWhistle(false);
-        pushHud();
     }
 
     // La bola, ya sin jugarse, rebota contra la red, el suelo y la valla hasta pararse
@@ -902,7 +858,6 @@
             bouncesOnSide: 0,
             trail: [],
             isSmash: false,
-            netCord: false,
             dead: false
         };
         state.phase = "serve_wait";
@@ -936,20 +891,6 @@
             targetY = Math.max(-0.92, Math.min(-0.22, cursorAim.y));
         }
 
-        // La CPU y la demo arriesgan en el primer saque y van a lo seguro en el segundo
-        const isCpu = demoMode || (playerNum === 2 && config.mode === "cpu");
-        if (isCpu) {
-            const diff = config.difficulty;
-            const risk = state.secondServe
-                ? (diff === "easy" ? 0.08 : diff === "pro" ? 0.02 : 0.05)
-                : (diff === "easy" ? 0.26 : diff === "pro" ? 0.12 : 0.18);
-            if (Math.random() < risk) {
-                const dir = playerNum === 1 ? -1 : 1;
-                if (Math.random() < 0.5) targetY = dir * (0.58 + Math.random() * 0.12); // larga
-                else targetX = Math.sign(targetX || 1) * (0.8 + Math.random() * 0.1); // abierta
-            }
-        }
-
         const speedY = fast ? 2.45 : 1.88;
         const dirY = playerNum === 1 ? -1 : 1;
         const travelTime = Math.abs(targetY - b.y) / speedY;
@@ -973,7 +914,6 @@
 
     function awardPoint(winnerNum, reasonText) {
         if (state.phase === "point_pause" || state.phase === "gameover") return;
-        state.secondServe = false;
         state.ball.dead = true;
 
         if (demoMode) {
@@ -1067,7 +1007,6 @@
             return;
         }
         if (b.lastHitter === playerNum) return;
-        if (state.rallyHits === 1 && b.bouncesOnSide === 0) return; // el saque no se puede volear: debe botar
 
         // Dirección objetivo: cursor para P1 en modo CPU, o teclado/toque
         let targetX = Math.max(-0.74, Math.min(0.74, aimX * 0.68 + (b.x - player.x) * 0.85));
@@ -1175,7 +1114,7 @@
         const dy = Math.abs(targetY - cpu.y) > 0.09 ? Math.sign(targetY - cpu.y) * speedFactor * 0.8 : 0;
         updatePlayer(cpu, dx, dy, dt, -1.12, -0.18);
 
-        if (state.phase === "rally" && b.lastHitter !== 2 && b.y < -0.15 && !(state.rallyHits === 1 && b.bouncesOnSide === 0)) {
+        if (state.phase === "rally" && b.lastHitter !== 2 && b.y < -0.15) {
             if (Math.abs(b.x - cpu.x) < reach && Math.abs(b.y - cpu.y) < reach + 0.02 && b.z < 28) {
                 const aimSpread = diff === "easy" ? 0.45 : diff === "pro" ? 0.85 : 0.65;
                 const aim = (state.p1.x > 0 ? -1 : 1) * aimSpread * (0.5 + Math.random() * 0.5);
@@ -1216,7 +1155,7 @@
         const dy = Math.abs(targetY - p1.y) > 0.08 ? Math.sign(targetY - p1.y) * 0.72 : 0;
         updatePlayer(p1, dx, dy, dt, 0.18, 1.12);
 
-        if (state.phase === "rally" && b.lastHitter !== 1 && b.y > 0.15 && !(state.rallyHits === 1 && b.bouncesOnSide === 0)) {
+        if (state.phase === "rally" && b.lastHitter !== 1 && b.y > 0.15) {
             if (Math.abs(b.x - p1.x) < 0.22 && Math.abs(b.y - p1.y) < 0.24 && b.z < 28) {
                 const aim = (state.p2.x > 0 ? -1 : 1) * (0.45 + Math.random() * 0.35);
                 const useSmash = Math.random() < 0.25;
@@ -1535,7 +1474,6 @@
         state.server = viewNum(snap.sv);
         state.winner = viewNum(snap.w);
         if (!predicting) state.rallyHits = snap.rh;
-        state.secondServe = !!snap.ss;
         state.elapsedSeconds = snap.el;
         state.callout = snap.co ? { text: snap.co[0], color: snap.co[1], timer: snap.co[2] } : null;
 
@@ -1577,14 +1515,14 @@
             if (!online.paused && !online.frozen) {
                 if (snap.ph === "rally") advanceBall(b, ahead, true);
                 else if (snap.ph === "serve_toss") advanceToss(b, ahead);
-                else if (snap.ph === "point_pause" || snap.ph === "fault_pause" || snap.ph === "toss_drop") deadBallStep(b, ahead, true);
+                else if (snap.ph === "point_pause" || snap.ph === "toss_drop") deadBallStep(b, ahead, true);
             }
 
             // Desde dónde la estaba viendo hasta dónde está de verdad: se reparte en unos frames
             let ox = seen.x - b.x, oy = seen.y - b.y, oz = seen.z - b.z;
             const jump = Math.hypot(ox, oy);
             const rivalHit = seen.lh !== 2 && b.lastHitter === 2;
-            const live = (ph) => ph === "rally" || ph === "serve_toss" || ph === "point_pause" || ph === "fault_pause" || ph === "toss_drop";
+            const live = (ph) => ph === "rally" || ph === "serve_toss" || ph === "point_pause" || ph === "toss_drop";
             const continuous = live(seen.ph) && live(snap.ph);
             if (newRound || !continuous || jump > 1.1) {
                 ox = 0; oy = 0; oz = 0;
@@ -1603,7 +1541,7 @@
         }
 
         const sig = [state.phase, state.server, me.points, op.points, me.games, op.games, me.sets, op.sets,
-            state.winner, state.rallyHits, state.matchId, state.secondServe ? 1 : 0].join("|");
+            state.winner, state.rallyHits, state.matchId].join("|");
         if (sig !== online.hudSig) {
             online.hudSig = sig;
             pushHud();
@@ -1674,7 +1612,7 @@
         const me = state.p1;
         const b = state.ball;
         const ph = state.phase;
-        if (ph === "idle" || ph === "gameover" || ph === "point_pause" || ph === "fault_pause" || ph === "toss_drop") return;
+        if (ph === "idle" || ph === "gameover" || ph === "point_pause" || ph === "toss_drop") return;
         if (me.swingTimer > 0.08) return;
 
         const now = performance.now();
@@ -1744,7 +1682,7 @@
         }
 
         const id = ++online.actionId;
-        const canHit = b.lastHitter !== 1 && b.bouncesOnSide < 2 && !(state.rallyHits === 1 && b.bouncesOnSide === 0) && inReachLocal(me, b);
+        const canHit = b.lastHitter !== 1 && b.bouncesOnSide < 2 && inReachLocal(me, b);
         if (canHit) {
             const speedY = isSmash ? 2.68 : (Math.abs(ty) < 0.45 ? 1.48 : 2.02);
             const travel = Math.max(0.28, Math.abs(ty - b.y) / speedY);
@@ -1840,7 +1778,7 @@
                 if (b.trail.length > 7) b.trail.shift();
             } else if (state.phase === "serve_toss") {
                 advanceToss(b, dt);
-            } else if (state.phase === "point_pause" || state.phase === "fault_pause" || state.phase === "toss_drop") {
+            } else if (state.phase === "point_pause" || state.phase === "toss_drop") {
                 deadBallStep(b, dt, true);
             }
         }
@@ -1972,12 +1910,12 @@
             }
         }
 
-        if (state.phase === "point_pause" || state.phase === "fault_pause" || state.phase === "toss_drop") {
+        if (state.phase === "point_pause" || state.phase === "toss_drop") {
             deadBallStep(state.ball, dt, false);
             state.ball.trail = [];
             state.pauseTimer -= dt;
             if (state.pauseTimer <= 0) {
-                setupServe(); // tras una falta se repite desde el mismo lado
+                setupServe();
             }
             return;
         }
@@ -1989,7 +1927,7 @@
             b.vz -= GRAVITY * dt;
             if (b.z <= 0) {
                 // No golpeó el lanzamiento: la bola cae, rebota y se anuncia; luego se recoloca.
-                // (Por reglamento no es falta: se repite el saque, sea el primero o el segundo.)
+                // (No cuenta como punto: se repite el saque.)
                 b.z = 0;
                 b.vz = Math.abs(b.vz) * 0.58;
                 b.vx = (Math.random() - 0.5) * 0.12;
@@ -2019,48 +1957,6 @@
         if (b.trail.length > 7) b.trail.shift();
 
         const crossedNet = (prevY > 0 && b.y <= 0) || (prevY < 0 && b.y >= 0);
-
-        // ---- Saque en el aire (aún sin botar): se juzga con las reglas del saque
-        const serving = state.rallyHits === 1 && b.bouncesOnSide === 0 && b.lastHitter === state.server;
-        if (serving) {
-            if (crossedNet && Math.abs(b.x) <= 1.06) {
-                if (b.z < NET_HEIGHT) {
-                    state.netWobble = 0.6;
-                    sfxNet();
-                    spawnDust(b.x, 0, "#ffffff", 6);
-                    bounceOffNet(b, prevY);
-                    serveFault("¡RED!");
-                    return;
-                }
-                if (b.z < NET_HEIGHT + NET_CORD) {
-                    // Roza la cinta: sigue, pero si cae dentro será LET
-                    b.netCord = true;
-                    state.netWobble = 0.35;
-                    sfxNet();
-                }
-            }
-            if (b.z <= 0) {
-                b.z = 0;
-                b.vz = Math.max(45, Math.abs(b.vz) * 0.76);
-                sfxBounce();
-                spawnDust(b.x, b.y, "#faf5e6", 5);
-                if (!inServiceBox(b.x, b.y, state.server, state.serveSide)) {
-                    serveFault("¡FALTA!");
-                    return;
-                }
-                if (b.netCord) {
-                    serveLet();
-                    return;
-                }
-                b.bouncesOnSide = 1; // saque bueno: sigue el punto
-                return;
-            }
-            if (Math.abs(b.y) > 1.32) {
-                serveFault("¡FALTA!");
-                return;
-            }
-            return;
-        }
 
         // Comprobación al cruzar la red (y = 0)
         if (crossedNet) {
@@ -2478,29 +2374,6 @@
             }
             ctx.restore();
         }
-        drawSecondServeTag();
-    }
-
-    // Etiqueta "2º SAQUE" sobre quien saca mientras prepara el segundo saque
-    function drawSecondServeTag() {
-        if (!state.secondServe || (state.phase !== "serve_wait" && state.phase !== "serve_toss")) return;
-        const srv = state.server === 1 ? state.p1 : state.p2;
-        const pt = project(srv.x, srv.y, 0);
-        const label = "2º SAQUE";
-        ctx.save();
-        ctx.font = "bold 7px monospace";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        const w = Math.ceil(ctx.measureText(label).width) + 8;
-        const x = Math.round(pt.x - w / 2);
-        const y = Math.round(pt.y - 46 * pt.scale) - 10;
-        ctx.fillStyle = "#0f172a";
-        ctx.fillRect(x - 1, y - 1, w + 2, 11);
-        ctx.fillStyle = "#fde047";
-        ctx.fillRect(x, y, w, 9);
-        ctx.fillStyle = "#0f172a";
-        ctx.fillText(label, x + w / 2, y + 5);
-        ctx.restore();
     }
 
     function drawAimReticle() {

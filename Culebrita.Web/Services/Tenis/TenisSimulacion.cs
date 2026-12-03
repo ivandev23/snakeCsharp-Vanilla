@@ -21,8 +21,6 @@ public struct PelotaTenis
     public int UltimoGolpe, Botes;
     public bool Potente;
 
-    /// <summary>El saque rozó la cinta de la red (si cae dentro es LET).</summary>
-    public bool ToqueRed;
 }
 
 public sealed record ResultadoPartido(int Ganador, int JuegosP1, int JuegosP2, int SetsP1, int SetsP2, int DuracionMs);
@@ -42,20 +40,13 @@ public sealed class TenisSimulacion
     public const double AlturaRed = 11;
     public const double PasoFijo = 1.0 / 120.0;
 
-    // Reglas del saque (igual que tennisGame.js)
-    private const double LineaSaque = 0.52;
-    private const double LineaIndividuales = 0.76;
-    private const double ToleranciaLinea = 0.02;
-    private const double MargenCinta = 2.6;
     private const double HistorialSeg = 0.45;
     private const double ToleranciaAlcance = 0.05;
 
-    public string Fase { get; private set; } = "idle"; // idle | serve_wait | serve_toss | toss_drop | rally | fault_pause | point_pause | gameover
+    public string Fase { get; private set; } = "idle"; // idle | serve_wait | serve_toss | toss_drop | rally | point_pause | gameover
     public int Saca { get; private set; } = 1;
     public int LadoSaque { get; private set; } = 1;
 
-    /// <summary>Tras una falta, el siguiente saque es el segundo (si falla: doble falta).</summary>
-    public bool SegundoSaque { get; private set; }
     public int ResetSeq { get; private set; }
     public int MatchId { get; private set; }
     public int Ganador { get; private set; }
@@ -105,7 +96,6 @@ public sealed class TenisSimulacion
         LadoSaque = 1;
         Transcurrido = 0;
         Ganador = 0;
-        SegundoSaque = false;
         _resultado = null;
         PrepararSaque();
         _aviso = ("¡A JUGAR!", "#ffe66d", 1.1);
@@ -221,7 +211,6 @@ public sealed class TenisSimulacion
         {
             if (t < Tiempo - ventana || t > limiteFuturo) return;
             if (b.UltimoGolpe == slot || b.Botes >= 2) return;
-            if (Golpes == 1 && b.Botes == 0) return; // el saque debe botar antes de devolverlo
             if (!EnAlcance(slot, p, b)) return;
             double dist = usarReferencia
                 ? Math.Abs(b.X - bx) + Math.Abs(b.Y - by) + Math.Abs(b.Z - bz) / 60.0
@@ -291,7 +280,6 @@ public sealed class TenisSimulacion
         switch (Fase)
         {
             case "point_pause":
-            case "fault_pause":
             case "toss_drop":
                 PelotaMuerta(dt); // la bola sigue rebotando mientras se anuncia
                 _pausaPunto -= dt;
@@ -303,7 +291,7 @@ public sealed class TenisSimulacion
                 B.VZ -= Gravedad * dt;
                 if (B.Z <= 0)
                 {
-                    // No golpeó el lanzamiento: cae, rebota, se anuncia y luego se recoloca (no es falta)
+                    // No golpeó el lanzamiento: cae, rebota, se anuncia y luego se recoloca (se repite el saque)
                     B.Z = 0;
                     B.VZ = Math.Abs(B.VZ) * 0.58;
                     B.VX = (Random.Shared.NextDouble() - 0.5) * 0.12;
@@ -346,37 +334,6 @@ public sealed class TenisSimulacion
 
         bool puntuar = _pendiente is null;
         bool cruzaRed = (prevY > 0 && B.Y <= 0) || (prevY < 0 && B.Y >= 0);
-
-        // Saque en el aire (aún sin botar): reglas del saque
-        if (puntuar && Golpes == 1 && B.Botes == 0 && B.UltimoGolpe == Saca)
-        {
-            if (cruzaRed && Math.Abs(B.X) <= 1.06)
-            {
-                if (B.Z < AlturaRed)
-                {
-                    _eventos.Add(["net", B.X]);
-                    RebotarEnRed(prevY);
-                    Falta("¡RED!");
-                    return;
-                }
-                if (B.Z < AlturaRed + MargenCinta)
-                {
-                    B.ToqueRed = true;
-                    _eventos.Add(["netcord", B.X]);
-                }
-            }
-            if (B.Z <= 0)
-            {
-                B.Z = 0;
-                B.VZ = Math.Max(45, Math.Abs(B.VZ) * 0.76);
-                if (!EnCuadroDeSaque(B.X, B.Y)) { Falta("¡FALTA!"); return; }
-                if (B.ToqueRed) { Let(); return; }
-                B.Botes = 1; // saque bueno
-                return;
-            }
-            if (Math.Abs(B.Y) > 1.32) Falta("¡FALTA!");
-            return;
-        }
 
         // Red (y = 0)
         if (puntuar && cruzaRed)
@@ -432,42 +389,6 @@ public sealed class TenisSimulacion
     {
         var defensor = Otro(B.UltimoGolpe);
         _pendiente = new PuntoPendiente(ganador, motivo, defensor, Tiempo, VentanaLag(defensor));
-    }
-
-    private bool EnCuadroDeSaque(double x, double y)
-    {
-        // Cuadro cruzado del que resta: entre la red y la línea de saque, entre el centro y la lateral
-        var sx = Saca == 1 ? -LadoSaque : LadoSaque;
-        var sy = Saca == 1 ? -1 : 1;
-        double ax = x * sx, ay = y * sy;
-        return ax >= -ToleranciaLinea && ax <= LineaIndividuales + ToleranciaLinea
-            && ay >= 0 && ay <= LineaSaque + ToleranciaLinea;
-    }
-
-    private void Falta(string motivo)
-    {
-        if (!SegundoSaque)
-        {
-            SegundoSaque = true;
-            Fase = "fault_pause";
-            _pausaPunto = 1.45;
-            _aviso = ($"{motivo}\nSEGUNDO SAQUE", "#fde047", 1.45);
-            _eventos.Add(["fault", Saca, 0]);
-        }
-        else
-        {
-            SegundoSaque = false;
-            _eventos.Add(["fault", Saca, 1]);
-            OtorgarPunto(Otro(Saca), "¡DOBLE FALTA!");
-        }
-    }
-
-    private void Let()
-    {
-        Fase = "fault_pause";
-        _pausaPunto = 1.25;
-        _aviso = (SegundoSaque ? "¡LET!\nREPITE EL 2º SAQUE" : "¡LET!\nREPITE EL SAQUE", "#93c5fd", 1.25);
-        _eventos.Add(["let", Saca]);
     }
 
     private void RebotarEnRed(double prevY)
@@ -569,7 +490,6 @@ public sealed class TenisSimulacion
         B.UltimoGolpe = slot;
         B.Botes = 0;
         B.Potente = rapido;
-        B.ToqueRed = false;
         Golpes = 1;
         Fase = "rally";
         _historial.Clear();
@@ -599,7 +519,6 @@ public sealed class TenisSimulacion
     private void OtorgarPunto(int ganadorNum, string motivo)
     {
         if (Fase is "point_pause" or "gameover") return;
-        SegundoSaque = false;
 
         var ganador = J[ganadorNum - 1];
         var perdedor = J[Otro(ganadorNum) - 1];
@@ -684,8 +603,7 @@ public sealed class TenisSimulacion
             pz: pausa,
             fr: _congelado > 0 ? 1 : 0,
             cfg: [cancha, ambiente, juegos],
-            n: [Nombres[0], Nombres[1]],
-            ss: SegundoSaque ? 1 : 0);
+            n: [Nombres[0], Nombres[1]]);
     }
 }
 
@@ -693,4 +611,4 @@ public sealed class TenisSimulacion
 public sealed record SnapshotTenis(
     string ph, int sv, int m, int s, double el, int w, int rh,
     double[][] p, double[] b, object[]? co, int[] ack, object[][] ev,
-    string? pz, int fr, object[] cfg, string[] n, int ss);
+    string? pz, int fr, object[] cfg, string[] n);
