@@ -1,0 +1,733 @@
+@page "/golf"
+@rendermode InteractiveServer
+@using System.Text.Json
+@using Culebrita.Web.Services
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject RankingService RankingService
+
+<PageTitle>Golf 2.5D — Arcade</PageTitle>
+
+<main class="golf-page">
+    <header class="golf-topbar">
+        <div class="brand">
+            <a href="/" class="icon-btn" title="Volver al inicio" aria-label="Volver al inicio">
+                <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <use href="@($"{Assets["icons.svg"]}#arrow-left")" />
+                </svg>
+            </a>
+            <div class="brand-icon" aria-hidden="true">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <use href="@($"{Assets["icons.svg"]}#golf")" />
+                </svg>
+            </div>
+            <h1 class="brand-title">Golf 2.5D</h1>
+        </div>
+
+        <nav class="games-nav" aria-label="Juegos">
+            <a href="/jugar" class="games-nav-link" title="Culebrita">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#snake")" /></svg>
+                <span>Culebrita</span>
+            </a>
+            <a href="/tenis" class="games-nav-link" title="Tenis">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#tennis")" /></svg>
+                <span>Tenis</span>
+            </a>
+            <a href="/buscaminas" class="games-nav-link" title="Buscaminas">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#mine")" /></svg>
+                <span>Buscaminas</span>
+            </a>
+            <a href="/golf" class="games-nav-link active" aria-current="page" title="Golf">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#golf")" /></svg>
+                <span>Golf</span>
+            </a>
+        </nav>
+
+        <div class="golf-topbar-actions">
+            @if (_jugadorActual is not null)
+            {
+                <button type="button"
+                        class="player-chip clickable"
+                        @onclick="AbrirModalPerfil"
+                        title="Toca para editar o cambiar de perfil">
+                    @if (!string.IsNullOrWhiteSpace(_jugadorActual.FotoDataUrl))
+                    {
+                        <img class="avatar-circle xs" src="@_jugadorActual.FotoDataUrl" alt="@_jugadorActual.Nombre" />
+                    }
+                    else
+                    {
+                        <span class="avatar-circle xs">@ObtenerInicial(_jugadorActual.Nombre)</span>
+                    }
+                    <span class="player-chip-name">@_jugadorActual.Nombre</span>
+                </button>
+            }
+            else
+            {
+                <button type="button" class="btn-secondary compact-btn pixel-nav-btn" @onclick="AbrirModalPerfil">
+                    Ranking
+                </button>
+            }
+
+            <a href="/perfil" class="icon-btn" title="Mi perfil" aria-label="Mi perfil">
+                <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#user")" /></svg>
+            </a>
+
+            <button type="button"
+                    class="icon-btn"
+                    @onclick="AlternarSonidoAsync"
+                    title="@(_silenciado ? "Activar sonido" : "Silenciar")"
+                    aria-label="@(_silenciado ? "Activar sonido" : "Silenciar")">
+                <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <use href="@($"{Assets["icons.svg"]}#{(_silenciado ? "volume-off" : "volume-on")}")" />
+                </svg>
+            </button>
+
+            <button type="button"
+                    class="icon-btn"
+                    @onclick="AlternarTemaAsync"
+                    title="Cambiar tema"
+                    aria-label="Cambiar entre modo claro y oscuro">
+                <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <use href="@($"{Assets["icons.svg"]}#{(_esModoOscuro ? "sun" : "moon")}")" />
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <div class="golf-shell">
+        <section class="golf-course-col">
+            <div class="golf-scoreboard">
+                <div class="golf-stat-item">
+                    <span class="golf-stat-lbl">HOYO</span>
+                    <strong class="golf-stat-val">@_hud.HoleNum / @_hud.HolesTotal</strong>
+                </div>
+                <div class="golf-stat-item">
+                    <span class="golf-stat-lbl">PAR</span>
+                    <strong class="golf-stat-val">@_hud.Par</strong>
+                </div>
+                <div class="golf-stat-item">
+                    <span class="golf-stat-lbl">GOLPES HOYO</span>
+                    <strong class="golf-stat-val accent">@_hud.StrokesHole</strong>
+                </div>
+                <div class="golf-stat-item">
+                    <span class="golf-stat-lbl">TOTAL RONDA</span>
+                    <strong class="golf-stat-val">@_hud.TotalStrokes (@TablaRankingGolf.FormatearRelativoPar(_hud.TotalStrokes - _hud.TotalPar))</strong>
+                </div>
+                <div class="golf-stat-item">
+                    <span class="golf-stat-lbl">TERRENO</span>
+                    <strong class="golf-stat-val">@NombreSuperficie(_hud.Surface)</strong>
+                </div>
+                <div class="golf-stat-item">
+                    <span class="golf-stat-lbl">PUNTOS</span>
+                    <strong class="golf-stat-val accent">@_hud.Score</strong>
+                </div>
+                <div class="golf-stat-item">
+                    <span class="golf-stat-lbl">TIEMPO</span>
+                    <strong class="golf-stat-val mono">@FormatearReloj(_hud.ElapsedMs)</strong>
+                </div>
+            </div>
+
+            <div class="golf-canvas-frame">
+                <canvas class="golf-canvas" @ref="_canvasRef" aria-label="Campo de Golf 2.5D"></canvas>
+
+                @if (_hud.Phase == "hole_out" && _hud.LastResult is { } res)
+                {
+                    <div class="golf-overlay holeout-overlay">
+                        <div class="golf-holeout-card tone-@res.Code">
+                            <span class="holeout-kicker">HOYO @res.HoleNum COMPLETADO • PAR @res.Par</span>
+                            <h2 class="holeout-title">@res.Title</h2>
+                            <p class="holeout-sub">@res.Subtitle</p>
+
+                            <div class="holeout-metrics">
+                                <div class="holeout-pill">
+                                    <span>Golpes hoyo</span>
+                                    <strong>@res.Strokes</strong>
+                                </div>
+                                <div class="holeout-pill">
+                                    <span>Acumulado</span>
+                                    <strong>@_hud.TotalStrokes (@TablaRankingGolf.FormatearRelativoPar(_hud.TotalStrokes - _hud.TotalPar))</strong>
+                                </div>
+                            </div>
+
+                            @if (_hud.HoleScores.Count > 0)
+                            {
+                                <div class="golf-scorecard" aria-label="Tarjeta de golpes por hoyo">
+                                    @foreach (var hs in _hud.HoleScores)
+                                    {
+                                        var d = hs.Strokes - hs.Par;
+                                        <div class="sc-cell @(d < 0 ? "birdie" : d == 0 ? "par" : "bogey")">
+                                            <span class="sc-hole">H@(hs.Hole)</span>
+                                            <strong class="sc-strokes">@hs.Strokes</strong>
+                                            <small class="sc-par">P@(hs.Par)</small>
+                                        </div>
+                                    }
+                                </div>
+                            }
+
+                            <button type="button" class="btn-primary pixel-nav-btn holeout-next-btn" @onclick="SiguienteHoyoAsync">
+                                @(_hud.HoleNum < _hud.HolesTotal ? "Siguiente hoyo" : "Ver resultado final")
+                            </button>
+                        </div>
+                    </div>
+                }
+                else if (_hud.Phase == "round_over")
+                {
+                    var diff = _resumenFinalGolpes - _resumenFinalPar;
+                    <div class="golf-overlay">
+                        <div class="golf-finish-card">
+                            <span class="overlay-badge pixel-badge">@(_circuito == "4K" ? "EXTREMO 4000m • LLUVIA" : _circuito == "6H" ? "CIRCUITO 6 HOYOS" : "CIRCUITO 3 HOYOS")</span>
+                            <h2 class="golf-finish-title">¡RONDA COMPLETADA!</h2>
+                            <p class="golf-finish-score">
+                                <strong>@_resumenFinalGolpes golpes</strong>
+                                <span class="golf-score-chip @(diff <= 0 ? "good" : "over")">
+                                    @TablaRankingGolf.FormatearRelativoPar(diff)
+                                </span>
+                            </p>
+
+                            @if (_hud.HoleScores.Count > 0)
+                            {
+                                <div class="golf-scorecard" aria-label="Tarjeta final por hoyo">
+                                    @foreach (var hs in _hud.HoleScores)
+                                    {
+                                        var d = hs.Strokes - hs.Par;
+                                        <div class="sc-cell @(d < 0 ? "birdie" : d == 0 ? "par" : "bogey")">
+                                            <span class="sc-hole">H@(hs.Hole)</span>
+                                            <strong class="sc-strokes">@hs.Strokes</strong>
+                                            <small class="sc-par">P@(hs.Par)</small>
+                                        </div>
+                                    }
+                                </div>
+                            }
+
+                            <p class="golf-finish-meta">
+                                Tiempo: <strong>@TablaRankingGolf.FormatearTiempo(_resumenFinalTiempoMs)</strong>
+                                @if (_ultimoFueRecord)
+                                {
+                                    <span class="record-tag">¡NUEVO RÉCORD PERSONAL!</span>
+                                }
+                                else if (_jugadorActual is null)
+                                {
+                                    <span> • Crea tu perfil para guardar tu marca en el ranking.</span>
+                                }
+                            </p>
+                            <div class="golf-finish-actions">
+                                <button type="button" class="btn-primary pixel-nav-btn" @onclick="NuevaRondaAsync">
+                                    Jugar otra ronda
+                                </button>
+                                @if (_jugadorActual is null)
+                                {
+                                    <button type="button" class="btn-secondary pixel-nav-btn" @onclick="AbrirModalPerfil">
+                                        Registrar perfil
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <!-- Controles táctiles y barra rápida para celular y escritorio -->
+            <div class="golf-touch-bar">
+                <div class="golf-club-quick" role="group" aria-label="Selección rápida de palo">
+                    @foreach (var c in Palos)
+                    {
+                        <button type="button"
+                                class="golf-chip-btn @(_hud.Club == c.Id ? "active" : "")"
+                                @onclick="() => CambiarPaloAsync(c.Id)">
+                            <span>@c.Nombre</span>
+                            <small>@c.Rango</small>
+                        </button>
+                    }
+                </div>
+
+                <button type="button"
+                        class="golf-swing-btn @(_hud.Phase == "charging" ? "charging" : "")"
+                        disabled="@(_hud.Phase != "aim" && _hud.Phase != "charging")"
+                        @onpointerdown="IniciarCargaAsync"
+                        @onpointerup="SoltarCargaAsync"
+                        @onpointercancel="SoltarCargaAsync"
+                        @oncontextmenu:preventDefault>
+                    @if (_hud.Phase == "charging")
+                    {
+                        <span>¡SUELTA AHORA! (@_hud.PowerPct%)</span>
+                    }
+                    else
+                    {
+                        <span>MANTENER PARA GOLPEAR (@(_hud.AimDist)m)</span>
+                    }
+                </button>
+            </div>
+
+            <div class="golf-hint-bar">
+                <span class="hint-desktop">PC: Mueve el cursor en el campo para ver la parábola • Mantén <strong>Clic Izquierdo</strong> o <strong>Espacio</strong> para cargar potencia y suelta.</span>
+                <span class="hint-mobile">Celular: Arrastra el dedo en el campo para apuntar la parábola • Mantén pulsado el botón <strong>GOLPEAR</strong> y suelta en el tope.</span>
+            </div>
+        </section>
+
+        <aside class="golf-side-panel">
+            <div class="panel-section">
+                <span class="section-label">Circuito / Dificultad</span>
+                <div class="pill-grid three">
+                    <button type="button"
+                            class="pill-btn @(_circuito == "3H" ? "active" : "")"
+                            @onclick='() => CambiarCircuitoAsync("3H")'>
+                        3 Hoyos
+                    </button>
+                    <button type="button"
+                            class="pill-btn @(_circuito == "6H" ? "active" : "")"
+                            @onclick='() => CambiarCircuitoAsync("6H")'>
+                        Tour 6H
+                    </button>
+                    <button type="button"
+                            class="pill-btn @(_circuito == "4K" ? "active" : "")"
+                            @onclick='() => CambiarCircuitoAsync("4K")'>
+                        4000m 🌧
+                    </button>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <span class="section-label">Palo (Teclas 1–4)</span>
+                <div class="pill-grid two">
+                    @foreach (var c in Palos)
+                    {
+                        <button type="button"
+                                class="pill-btn @(_hud.Club == c.Id ? "active" : "")"
+                                @onclick="() => CambiarPaloAsync(c.Id)">
+                            @c.Nombre (@c.Rango)
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <span class="section-label">Ambiente</span>
+                <div class="pill-grid three">
+                    <button type="button" class="pill-btn @(_ambiente == "day" ? "active" : "")" @onclick='() => CambiarAmbienteAsync("day")'>Día</button>
+                    <button type="button" class="pill-btn @(_ambiente == "sunset" ? "active" : "")" @onclick='() => CambiarAmbienteAsync("sunset")'>Ocaso</button>
+                    <button type="button" class="pill-btn @(_ambiente == "night" ? "active" : "")" @onclick='() => CambiarAmbienteAsync("night")'>Noche</button>
+                </div>
+            </div>
+
+            <button type="button" class="btn-secondary full-width pixel-nav-btn" @onclick="NuevaRondaAsync">
+                Reiniciar circuito
+            </button>
+
+            <div class="controls-card">
+                <span class="section-label">Guía rápida</span>
+                <ul class="controls-list">
+                    <li>Compensa la flecha de <strong>VIENTO</strong> al apuntar.</li>
+                    <li>La sombra punteada bajo el arco marca el suelo exacto.</li>
+                    <li>Evita el agua (+1 golpe) y los bunkers de arena.</li>
+                    <li>En el green se activa el <strong>Putter</strong> para rodar al hoyo.</li>
+                </ul>
+            </div>
+        </aside>
+    </div>
+
+    <div class="golf-ranking-wrap">
+        <TablaRankingGolf Ranking="_ranking"
+                          Circuito="@_circuito"
+                          PlayerId="@_playerId"
+                          JugadorActual="_jugadorActual"
+                          OnCircuitoChanged="CambiarCircuitoRankingAsync"
+                          OnUnirseClick="AbrirModalPerfil" />
+    </div>
+</main>
+
+<ModalPerfil Visible="_mostrarModalPerfil"
+             Closing="_cerrandoModalPerfil"
+             PlayerId="@_playerId"
+             RecordActual="0"
+             DificultadActual="Normal"
+             JugadorActual="_jugadorActual"
+             OnPerfilGuardado="AlGuardarPerfilAsync"
+             OnSesionCerrada="AlCerrarSesionAsync"
+             OnCerrarClick="CerrarModalPerfilAsync" />
+
+@code {
+    private const string ThemeStorageKey = "culebrita_theme";
+    private const string MutedStorageKey = "culebrita_muted";
+    private const string ProfileStorageKey = "culebrita_player_profile";
+
+    private static readonly (string Id, string Nombre, string Rango)[] Palos =
+    [
+        ("driver", "Driver", "560m"),
+        ("iron", "Hierro", "340m"),
+        ("wedge", "Wedge", "160m"),
+        ("putter", "Putter", "55m")
+    ];
+
+    private ElementReference _canvasRef;
+    private DotNetObjectReference<Golf>? _dotNetRef;
+    private bool _jsInicializado;
+    private bool _disposed;
+
+    private bool _esModoOscuro = true;
+    private bool _silenciado;
+    private string _circuito = "3H";
+    private string _ambiente = "day";
+
+    private string? _playerId;
+    private JugadorRanking? _jugadorActual;
+    private IReadOnlyList<RegistroGolf> _ranking = [];
+
+    private bool _mostrarModalPerfil;
+    private bool _cerrandoModalPerfil;
+
+    private int _resumenFinalGolpes;
+    private int _resumenFinalPar = 13;
+    private int _resumenFinalTiempoMs;
+    private bool _ultimoFueRecord;
+
+    private GolfHudDto _hud = new()
+    {
+        Phase = "aim",
+        HoleNum = 1,
+        HolesTotal = 3,
+        Par = 4,
+        TotalPar = 13,
+        DistToPin = 1500,
+        AimDist = 515,
+        Club = "driver",
+        Surface = "fairway"
+    };
+
+    private sealed record PerfilLocalCache(string Id, string Nombre, string? FotoDataUrl);
+
+    public sealed class GolfHudDto
+    {
+        public string Phase { get; set; } = "aim";
+        public int HoleNum { get; set; } = 1;
+        public int HolesTotal { get; set; } = 3;
+        public int Par { get; set; } = 4;
+        public int StrokesHole { get; set; }
+        public int TotalStrokes { get; set; }
+        public int TotalPar { get; set; } = 13;
+        public int DistToPin { get; set; } = 1500;
+        public int AimDist { get; set; } = 515;
+        public string Club { get; set; } = "driver";
+        public string Surface { get; set; } = "fairway";
+        public double WindX { get; set; }
+        public double WindZ { get; set; }
+        public int PowerPct { get; set; }
+        public int ElapsedMs { get; set; }
+        public int Score { get; set; }
+        public GolfHoleResultDto? LastResult { get; set; }
+        public List<GolfHoleScoreDto> HoleScores { get; set; } = [];
+    }
+
+    public sealed class GolfHoleResultDto
+    {
+        public string Code { get; set; } = "par";
+        public string Title { get; set; } = "¡PAR!";
+        public string Subtitle { get; set; } = "";
+        public int HoleNum { get; set; }
+        public int Par { get; set; }
+        public int Strokes { get; set; }
+        public int Diff { get; set; }
+    }
+
+    public sealed class GolfHoleScoreDto
+    {
+        public int Hole { get; set; }
+        public int Par { get; set; }
+        public int Strokes { get; set; }
+    }
+
+    public sealed class GolfFinishDto
+    {
+        public string Circuit { get; set; } = "3H";
+        public int TotalStrokes { get; set; }
+        public int TotalPar { get; set; }
+        public int ElapsedMs { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ranking = await RankingService.ObtenerRankingGolfAsync(_circuito);
+        RankingService.GolfActualizado += AlActualizarRankingExterno;
+        RankingService.RankingActualizado += AlActualizarRankingExterno;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        var temaGuardado = await JS.InvokeAsync<string>("snakeGame.getStorage", ThemeStorageKey, "dark");
+        _esModoOscuro = temaGuardado != "light";
+        await JS.InvokeVoidAsync("snakeGame.setTheme", _esModoOscuro ? "dark" : "light");
+
+        var silenciadoTexto = await JS.InvokeAsync<string>("snakeGame.getStorage", MutedStorageKey, "false");
+        _silenciado = silenciadoTexto == "true";
+
+        _playerId = await JS.InvokeAsync<string>("snakeGame.getOrCreatePlayerId");
+        await CargarPerfilAsync();
+
+        _dotNetRef = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("golfGame.init", _canvasRef, _dotNetRef, new
+        {
+            circuit = _circuito,
+            theme = _ambiente,
+            muted = _silenciado,
+            playerName = _jugadorActual?.Nombre ?? "",
+            playerPhoto = _jugadorActual?.FotoDataUrl ?? ""
+        });
+
+        _jsInicializado = true;
+        StateHasChanged();
+    }
+
+    private async Task CargarPerfilAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_playerId))
+            return;
+
+        _jugadorActual = await RankingService.ObtenerPorIdAsync(_playerId);
+        if (_jugadorActual is null)
+        {
+            var cacheJson = await JS.InvokeAsync<string>("snakeGame.getStorage", ProfileStorageKey, "");
+            if (!string.IsNullOrWhiteSpace(cacheJson))
+            {
+                try
+                {
+                    var cache = JsonSerializer.Deserialize<PerfilLocalCache>(cacheJson);
+                    if (cache is not null && cache.Id == _playerId && !string.IsNullOrWhiteSpace(cache.Nombre))
+                    {
+                        var res = await RankingService.RegistrarJugadorAsync(_playerId, cache.Nombre, cache.FotoDataUrl, 0, "Normal");
+                        if (res.Exito)
+                            _jugadorActual = res.Jugador;
+                    }
+                }
+                catch
+                {
+                }
+            }
+        }
+    }
+
+    [JSInvokable]
+    public void OnGolfStateChanged(GolfHudDto dto)
+    {
+        if (_disposed) return;
+        _hud = dto;
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public async Task OnGolfRoundFinished(GolfFinishDto fin)
+    {
+        if (_disposed) return;
+
+        _resumenFinalGolpes = fin.TotalStrokes;
+        _resumenFinalPar = fin.TotalPar;
+        _resumenFinalTiempoMs = fin.ElapsedMs;
+        _ultimoFueRecord = false;
+
+        if (!string.IsNullOrWhiteSpace(_playerId) && _jugadorActual is not null)
+        {
+            var (esNuevo, _) = await RankingService.GuardarRondaGolfAsync(
+                _playerId,
+                fin.Circuit,
+                fin.TotalStrokes,
+                fin.TotalPar,
+                fin.ElapsedMs);
+            _ultimoFueRecord = esNuevo;
+            _ranking = await RankingService.ObtenerRankingGolfAsync(_circuito);
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task NuevaRondaAsync()
+    {
+        _ultimoFueRecord = false;
+        if (_jsInicializado)
+        {
+            await JS.InvokeVoidAsync("golfGame.newRound", new { circuit = _circuito, theme = _ambiente });
+        }
+    }
+
+    private async Task CambiarCircuitoAsync(string circ)
+    {
+        if (_circuito == circ) return;
+        _circuito = circ;
+        _ranking = await RankingService.ObtenerRankingGolfAsync(_circuito);
+        if (_jsInicializado)
+        {
+            await JS.InvokeVoidAsync("golfGame.newRound", new { circuit = _circuito, theme = _ambiente });
+        }
+    }
+
+    private async Task CambiarCircuitoRankingAsync(string circ)
+    {
+        await CambiarCircuitoAsync(circ);
+    }
+
+    private async Task CambiarPaloAsync(string clubId)
+    {
+        _hud.Club = clubId;
+        if (_jsInicializado)
+            await JS.InvokeVoidAsync("golfGame.setClub", clubId);
+    }
+
+    private async Task CambiarAmbienteAsync(string amb)
+    {
+        _ambiente = amb;
+        if (_jsInicializado)
+            await JS.InvokeVoidAsync("golfGame.setTheme", amb);
+    }
+
+    private async Task IniciarCargaAsync()
+    {
+        if (_jsInicializado)
+            await JS.InvokeVoidAsync("golfGame.startCharge");
+    }
+
+    private async Task SoltarCargaAsync()
+    {
+        if (_jsInicializado)
+            await JS.InvokeVoidAsync("golfGame.releaseCharge");
+    }
+
+    private async Task SiguienteHoyoAsync()
+    {
+        if (_jsInicializado)
+            await JS.InvokeVoidAsync("golfGame.nextHole");
+    }
+
+    private async Task AlternarSonidoAsync()
+    {
+        _silenciado = !_silenciado;
+        await JS.InvokeVoidAsync("snakeGame.setStorage", MutedStorageKey, _silenciado ? "true" : "false");
+        await JS.InvokeVoidAsync("golfGame.setMuted", _silenciado);
+    }
+
+    private async Task AlternarTemaAsync()
+    {
+        _esModoOscuro = !_esModoOscuro;
+        await JS.InvokeVoidAsync("snakeGame.setTheme", _esModoOscuro ? "dark" : "light");
+    }
+
+    private void AlActualizarRankingExterno()
+    {
+        if (_disposed) return;
+        _ = InvokeAsync(async () =>
+        {
+            if (_disposed) return;
+            _ranking = await RankingService.ObtenerRankingGolfAsync(_circuito);
+            if (!string.IsNullOrWhiteSpace(_playerId))
+                _jugadorActual = await RankingService.ObtenerPorIdAsync(_playerId);
+            if (_jsInicializado)
+            {
+                await JS.InvokeVoidAsync("golfGame.setProfile", new
+                {
+                    playerName = _jugadorActual?.Nombre ?? "",
+                    playerPhoto = _jugadorActual?.FotoDataUrl ?? ""
+                });
+            }
+            StateHasChanged();
+        });
+    }
+
+    private void AbrirModalPerfil()
+    {
+        _cerrandoModalPerfil = false;
+        _mostrarModalPerfil = true;
+    }
+
+    private async Task CerrarModalPerfilAsync()
+    {
+        if (!_mostrarModalPerfil || _cerrandoModalPerfil)
+            return;
+
+        _cerrandoModalPerfil = true;
+        StateHasChanged();
+        await Task.Delay(200);
+        if (_disposed) return;
+        _mostrarModalPerfil = false;
+        _cerrandoModalPerfil = false;
+    }
+
+    private async Task AlGuardarPerfilAsync(JugadorRanking jugador)
+    {
+        _playerId = jugador.Id;
+        _jugadorActual = jugador;
+        _mostrarModalPerfil = false;
+        _cerrandoModalPerfil = false;
+
+        if (_jsInicializado)
+        {
+            await JS.InvokeVoidAsync("golfGame.setProfile", new
+            {
+                playerName = _jugadorActual?.Nombre ?? "",
+                playerPhoto = _jugadorActual?.FotoDataUrl ?? ""
+            });
+        }
+
+        if (_hud.Phase == "round_over" && _resumenFinalGolpes > 0)
+        {
+            var (esNuevo, _) = await RankingService.GuardarRondaGolfAsync(
+                _playerId,
+                _circuito,
+                _resumenFinalGolpes,
+                _resumenFinalPar,
+                _resumenFinalTiempoMs);
+            _ultimoFueRecord = esNuevo;
+        }
+        _ranking = await RankingService.ObtenerRankingGolfAsync(_circuito);
+    }
+
+    private async Task AlCerrarSesionAsync(string nuevoPlayerId)
+    {
+        _playerId = nuevoPlayerId;
+        _jugadorActual = null;
+        if (_jsInicializado)
+        {
+            await JS.InvokeVoidAsync("golfGame.setProfile", new
+            {
+                playerName = "",
+                playerPhoto = ""
+            });
+        }
+        StateHasChanged();
+    }
+
+    private static string NombreSuperficie(string s) => s switch
+    {
+        "green" => "GREEN",
+        "fairway" => "FAIRWAY",
+        "sand" => "ARENA",
+        "water" => "AGUA",
+        _ => "ROUGH"
+    };
+
+    private static string FormatearReloj(int ms)
+    {
+        int totalSec = Math.Max(0, ms / 1000);
+        return $"{totalSec / 60:00}:{totalSec % 60:00}";
+    }
+
+    private static string ObtenerInicial(string? n) =>
+        string.IsNullOrWhiteSpace(n) ? "?" : n.Trim()[0].ToString().ToUpperInvariant();
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        RankingService.GolfActualizado -= AlActualizarRankingExterno;
+        RankingService.RankingActualizado -= AlActualizarRankingExterno;
+
+        if (_jsInicializado)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("golfGame.dispose");
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+        _dotNetRef?.Dispose();
+    }
+}
