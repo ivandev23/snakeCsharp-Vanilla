@@ -1,0 +1,89 @@
+.golf-rank-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+}
+
+.golf-rank-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.golf-rank-tabs .pill-btn {
+    padding: 0.4rem 0.75rem;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card-subtle);
+    color: var(--text-primary);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.golf-rank-tabs .pill-btn.active {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: var(--accent-strong);
+    color: var(--accent-strong);
+}
+
+.golf-head,
+.golf-row {
+    grid-template-columns: 58px minmax(0, 1fr) 90px 88px 96px !important;
+}
+
+.golf-par-pill {
+    justify-self: end;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.76rem;
+    font-weight: 700;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+}
+
+.golf-par-pill.under {
+    color: #34d399;
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(52, 211, 153, 0.45);
+}
+
+[data-theme="light"] .golf-par-pill.under {
+    color: #047857;
+    border-color: rgba(4, 120, 87, 0.4);
+}
+
+.golf-par-pill.even {
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.14);
+    border-color: rgba(56, 189, 248, 0.4);
+}
+
+[data-theme="light"] .golf-par-pill.even {
+    color: #0369a1;
+    border-color: rgba(3, 105, 161, 0.35);
+}
+
+.golf-par-pill.over {
+    color: #fbbf24;
+    background: rgba(251, 191, 36, 0.14);
+    border-color: rgba(251, 191, 36, 0.4);
+}
+
+[data-theme="light"] .golf-par-pill.over {
+    color: #b45309;
+    border-color: rgba(180, 83, 9, 0.35);
+}
+
+@media (max-width: 640px) {
+    .golf-head,
+    .golf-row {
+        grid-template-columns: 46px minmax(0, 1fr) 74px 72px !important;
+    }
+
+    .golf-col-time {
+        display: none;
+    }
+}

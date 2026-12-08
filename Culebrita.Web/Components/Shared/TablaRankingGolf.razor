@@ -1,0 +1,207 @@
+@using Culebrita.Web.Services
+
+<section class="ranking-panel ranking-inline-card" aria-label="Ranking de Golf">
+    <div class="board-accent-stripe"></div>
+
+    <header class="ranking-modal-header">
+        <div class="ranking-title-group">
+            <svg class="ranking-trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                <use href="@($"{Assets["icons.svg"]}#trophy")" />
+            </svg>
+            <h2 class="ranking-title">Ranking Golf (Menor Golpes)</h2>
+            <span class="live-pill">
+                <span class="live-dot" aria-hidden="true"></span>
+                <span>EN VIVO • @Ranking.Count</span>
+            </span>
+        </div>
+
+        <div class="golf-rank-actions">
+            <div class="golf-rank-tabs" role="tablist" aria-label="Circuito del ranking">
+                @foreach (var c in RankingService.CircuitosGolf)
+                {
+                    <button type="button"
+                            role="tab"
+                            aria-selected="@(c == Circuito ? "true" : "false")"
+                            class="pill-btn @(c == Circuito ? "active" : "")"
+                            @onclick="() => OnCircuitoChanged.InvokeAsync(c)">
+                        @(c == "4K" ? "Extremo 4000m" : c == "6H" ? "Tour 6 Hoyos" : "3 Hoyos")
+                    </button>
+                }
+            </div>
+
+            @if (JugadorActual is null && OnUnirseClick.HasDelegate)
+            {
+                <button type="button" class="btn-primary compact-btn" @onclick="OnUnirseClick">
+                    Unirme
+                </button>
+            }
+        </div>
+    </header>
+
+    @if (JugadorActual is null)
+    {
+        <div class="ranking-join-bar">
+            <span class="ranking-join-text">
+                Registra tu perfil para guardar tus tarjetas de golpes bajo par en el ranking global.
+            </span>
+        </div>
+    }
+
+    @if (Ranking.Count > 0)
+    {
+        <div class="ranking-search-bar">
+            <div class="ranking-search-input-wrap">
+                <svg class="ranking-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <use href="@($"{Assets["icons.svg"]}#search")" />
+                </svg>
+                <input class="ranking-search-input"
+                       type="search"
+                       placeholder="Buscar golfista (ej. Iván, nuz...)"
+                       aria-label="Buscar jugador en el ranking de golf"
+                       @bind="_busqueda"
+                       @bind:event="oninput" />
+                @if (!string.IsNullOrEmpty(_busqueda))
+                {
+                    <button type="button"
+                            class="ranking-search-clear"
+                            title="Limpiar búsqueda"
+                            aria-label="Limpiar búsqueda"
+                            @onclick="LimpiarBusqueda">
+                        ×
+                    </button>
+                }
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_busqueda))
+            {
+                <span class="ranking-search-count">@Filtrados.Count / @Ranking.Count</span>
+            }
+        </div>
+    }
+
+    <div class="ranking-scroll">
+        @if (Ranking.Count == 0)
+        {
+            <div class="ranking-empty-state">
+                <svg class="ranking-empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <use href="@($"{Assets["icons.svg"]}#golf")" />
+                </svg>
+                <strong>Todavía no hay rondas registradas en este circuito</strong>
+                <span>Completa @(Circuito == "4K" ? "los 3 hoyos extremos (4000m+)" : Circuito == "6H" ? "los 6 hoyos" : "los 3 hoyos") y estrena el tablero bajo par.</span>
+            </div>
+        }
+        else if (Filtrados.Count == 0)
+        {
+            <div class="ranking-empty-state">
+                <svg class="ranking-empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+                    <use href="@($"{Assets["icons.svg"]}#search")" />
+                </svg>
+                <strong>Sin coincidencias para «@_busqueda»</strong>
+                <span>Prueba con otro nombre o limpia el filtro.</span>
+            </div>
+        }
+        else
+        {
+            <div class="ranking-table-head golf-head">
+                <span>POS</span>
+                <span>JUGADOR</span>
+                <span class="ranking-col-right">SCORE</span>
+                <span class="ranking-col-right">GOLPES</span>
+                <span class="ranking-col-right golf-col-time">TIEMPO</span>
+            </div>
+
+            <div class="ranking-rows">
+                @foreach (var item in Filtrados)
+                {
+                    var r = item.Registro;
+                    var pos = item.Posicion;
+                    var esMio = !string.IsNullOrWhiteSpace(PlayerId) && r.Id == PlayerId;
+                    var diff = r.MejorGolpes - r.ParCircuito;
+                    var barClass = pos switch
+                    {
+                        1 => "pos-1",
+                        2 => "pos-2",
+                        3 => "pos-3",
+                        _ => esMio ? "is-me-bar" : ""
+                    };
+
+                    <div class="ranking-row-item golf-row @(esMio ? "is-me" : "")">
+                        <div class="pos-cell">
+                            <span class="rank-bar @barClass" aria-hidden="true"></span>
+                            <span class="pos-num">@pos</span>
+                        </div>
+
+                        <div class="driver-cell">
+                            @if (!string.IsNullOrWhiteSpace(r.FotoDataUrl))
+                            {
+                                <img class="avatar-circle sm" src="@r.FotoDataUrl" alt="@r.Nombre" />
+                            }
+                            else
+                            {
+                                <div class="avatar-circle sm">@ObtenerInicial(r.Nombre)</div>
+                            }
+                            <div class="driver-name-wrap">
+                                <span class="driver-name">@r.Nombre</span>
+                                @if (esMio)
+                                {
+                                    <span class="me-tag">Tú</span>
+                                }
+                            </div>
+                        </div>
+
+                        <span class="golf-par-pill @(diff < 0 ? "under" : diff == 0 ? "even" : "over")">
+                            @FormatearRelativoPar(diff)
+                        </span>
+
+                        <span class="pts-cell">@r.MejorGolpes</span>
+
+                        <span class="gap-cell golf-col-time">@FormatearTiempo(r.MejorTiempoMs)</span>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<RegistroGolf> Ranking { get; set; } = [];
+    [Parameter, EditorRequired] public string Circuito { get; set; } = "3H";
+    [Parameter] public string? PlayerId { get; set; }
+    [Parameter] public JugadorRanking? JugadorActual { get; set; }
+    [Parameter] public EventCallback<string> OnCircuitoChanged { get; set; }
+    [Parameter] public EventCallback OnUnirseClick { get; set; }
+
+    private string _busqueda = string.Empty;
+
+    private IReadOnlyList<(RegistroGolf Registro, int Posicion)> Filtrados
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(_busqueda))
+                return Ranking.Select((r, idx) => (r, idx + 1)).ToList();
+
+            var res = new List<(RegistroGolf, int)>();
+            for (int i = 0; i < Ranking.Count; i++)
+            {
+                if (RankingBusqueda.Coincide(Ranking[i].Nombre, _busqueda))
+                    res.Add((Ranking[i], i + 1));
+            }
+            return res;
+        }
+    }
+
+    private void LimpiarBusqueda() => _busqueda = string.Empty;
+
+    private static string ObtenerInicial(string? n) =>
+        string.IsNullOrWhiteSpace(n) ? "?" : n.Trim()[0].ToString().ToUpperInvariant();
+
+    public static string FormatearRelativoPar(int diff) =>
+        diff == 0 ? "PAR" : diff > 0 ? $"+{diff}" : diff.ToString();
+
+    public static string FormatearTiempo(int ms)
+    {
+        var totalSec = Math.Max(0, ms) / 1000.0;
+        int min = (int)(totalSec / 60);
+        double sec = totalSec - min * 60;
+        return min > 0 ? $"{min}:{sec:00.0}" : $"{sec:0.0}s";
+    }
+}

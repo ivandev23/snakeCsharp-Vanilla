@@ -645,6 +645,7 @@ public sealed partial class RankingService : IAsyncDisposable
             }
 
             await ActualizarNombreBuscaminasAsync(playerId, nombreLimpio, fotoValidada);
+            await ActualizarNombreGolfAsync(playerId, nombreLimpio, fotoValidada);
 
             RankingActualizado?.Invoke();
             return (true, null, actualizado);
@@ -675,6 +676,7 @@ public sealed partial class RankingService : IAsyncDisposable
             }
 
             await ActualizarNombreBuscaminasAsync(playerId, nombreLimpio, fotoValidada);
+            await ActualizarNombreGolfAsync(playerId, nombreLimpio, fotoValidada);
 
             editado = Clonar(jugador);
         }
@@ -987,6 +989,21 @@ public sealed partial class RankingService : IAsyncDisposable
 
                 CREATE INDEX IF NOT EXISTS idx_buscaminas_ranking_orden
                     ON buscaminas_ranking (dificultad, mejor_tiempo_ms ASC, fecha ASC);
+
+                CREATE TABLE IF NOT EXISTS golf_ranking (
+                    id TEXT NOT NULL,
+                    circuito VARCHAR(8) NOT NULL,
+                    nombre VARCHAR(24) NOT NULL,
+                    foto_data_url TEXT NULL,
+                    mejor_golpes INTEGER NOT NULL,
+                    par_circuito INTEGER NOT NULL DEFAULT 11,
+                    mejor_tiempo_ms INTEGER NOT NULL,
+                    fecha TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    PRIMARY KEY (id, circuito)
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_golf_ranking_orden
+                    ON golf_ranking (circuito, mejor_golpes ASC, mejor_tiempo_ms ASC, fecha ASC);
                 """;
             await cmd.ExecuteNonQueryAsync();
             _esquemaInicializado = true;

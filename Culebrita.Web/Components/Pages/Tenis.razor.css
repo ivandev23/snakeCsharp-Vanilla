@@ -39,13 +39,13 @@
     position: relative;
     z-index: 10;
     background: var(--bg-card);
-    border: 3px solid var(--pixel-border-strong);
-    box-shadow: var(--shadow-card), inset 0 2px 0 var(--pixel-bevel);
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow-card);
     padding: 0.7rem 0.95rem;
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
-    border-radius: 4px;
+    border-radius: 16px;
     margin-bottom: 0.5rem;
     color: var(--text-primary);
 }
@@ -58,47 +58,45 @@
     flex-wrap: wrap;
     padding-bottom: 0.45rem;
     margin-bottom: 0.15rem;
-    border-bottom: 2px solid var(--pixel-border);
+    border-bottom: 1px solid var(--border-color);
 }
 
 .timer-pill {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.24rem 0.65rem;
-    border-radius: 2px;
+    padding: 0.24rem 0.7rem;
+    border-radius: 999px;
     background: var(--bg-card-subtle);
-    border: 2px solid var(--pixel-border-strong);
+    border: 1px solid var(--border-color);
 }
 
 .timer-pill.running {
     border-color: var(--accent);
-    background: rgba(16, 185, 129, 0.18);
+    background: rgba(16, 185, 129, 0.16);
 }
 
 .timer-label {
-    font-family: "Silkscreen", monospace;
-    font-size: 0.68rem;
+    font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.08em;
     color: var(--text-secondary);
 }
 
 .timer-clock {
-    font-family: "Press Start 2P", "JetBrains Mono", monospace;
-    font-size: 0.85rem;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.96rem;
+    font-weight: 700;
     color: var(--accent);
 }
 
 .best-time-badge {
-    font-family: "Silkscreen", monospace;
-    font-size: 0.74rem;
+    font-size: 0.78rem;
     color: var(--text-secondary);
 }
 
 .timer-saved-note {
-    font-family: "Silkscreen", monospace;
-    font-size: 0.74rem;
+    font-size: 0.78rem;
     color: var(--text-secondary);
 }
 
@@ -115,8 +113,7 @@
 }
 
 .score-row.header-row {
-    font-family: "Silkscreen", monospace;
-    font-size: 0.68rem;
+    font-size: 0.72rem;
     letter-spacing: 0.08em;
     color: var(--text-secondary);
     font-weight: 700;
@@ -126,15 +123,14 @@
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
-    font-family: "Silkscreen", monospace;
-    font-size: 0.82rem;
+    font-size: 0.9rem;
     font-weight: 700;
 }
 
 .serve-dot {
     width: 8px;
     height: 8px;
-    border-radius: 0;
+    border-radius: 50%;
     background: transparent;
     display: inline-block;
 }
@@ -171,9 +167,9 @@
 .score-avatar {
     width: 24px;
     height: 24px;
-    border-radius: 2px;
+    border-radius: 50%;
     object-fit: cover;
-    border: 2px solid var(--pixel-border-strong);
+    border: 1px solid var(--border-color);
     flex-shrink: 0;
 }
 
@@ -181,9 +177,9 @@
     position: relative;
     width: 100%;
     aspect-ratio: 320 / 220;
-    border-radius: 4px;
+    border-radius: 18px;
     overflow: hidden;
-    border: 3px solid var(--pixel-border-strong);
+    border: 1px solid var(--border-color);
     box-shadow: var(--shadow-board);
     background: #0f172a;
     display: flex;
@@ -217,22 +213,21 @@
 }
 
 .serve-hint-bar {
-    font-family: "Silkscreen", "JetBrains Mono", monospace;
-    font-size: 0.78rem;
+    font-size: 0.84rem;
     color: var(--text-secondary);
-    padding: 0.55rem 0.85rem;
-    border-radius: 4px;
+    padding: 0.55rem 0.9rem;
+    border-radius: 12px;
     background: var(--bg-card);
-    border: 2px solid var(--pixel-border-strong);
+    border: 1px solid var(--border-color);
     box-shadow: var(--shadow-card);
 }
 
 .tennis-side-panel {
     background: var(--bg-card);
-    border: 3px solid var(--pixel-border-strong);
-    box-shadow: var(--shadow-card), inset 0 2px 0 var(--pixel-bevel);
-    border-radius: 4px;
-    padding: 1rem;
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow-card);
+    border-radius: 18px;
+    padding: 1.05rem;
     display: flex;
     flex-direction: column;
     gap: 1rem;
@@ -246,8 +241,7 @@
 }
 
 .section-label {
-    font-family: "Silkscreen", monospace;
-    font-size: 0.72rem;
+    font-size: 0.74rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -269,27 +263,25 @@
 
 .pill-btn {
     padding: 0.52rem 0.6rem;
-    border-radius: 4px;
-    border: 2px solid var(--pixel-border-strong);
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
     background: var(--bg-card-subtle);
     color: var(--text-primary);
-    font-family: "Silkscreen", monospace;
-    font-size: 0.76rem;
-    font-weight: 700;
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
     cursor: pointer;
-    box-shadow: 0 3px 0 var(--pixel-shadow), inset 0 2px 0 var(--pixel-bevel);
-    transition: transform 0.08s steps(2), box-shadow 0.08s steps(2), border-color 0.15s ease, background 0.15s ease;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .pill-btn.active {
-    background: rgba(16, 185, 129, 0.22);
+    background: rgba(16, 185, 129, 0.18);
     border-color: var(--accent-strong);
     color: var(--accent-strong);
 }
 
 .pill-btn:active {
-    transform: translateY(2px);
-    box-shadow: 0 1px 0 var(--pixel-shadow);
+    transform: translateY(1px);
 }
 
 .inline-icon-label {

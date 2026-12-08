@@ -35,6 +35,10 @@
                         <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#mine")" /></svg>
                         <span>Buscaminas</span>
                     </a>
+                    <a href="/golf" class="landing-game pixel-nav-btn">
+                        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="@($"{Assets["icons.svg"]}#golf")" /></svg>
+                        <span>Golf</span>
+                    </a>
                 </nav>
 
                 <div class="landing-topbar-actions">
@@ -89,8 +93,8 @@
         </header>
 
         <div class="hero-banner-content">
-            <span class="pixel-kicker">16-BIT PIXEL ART • ARCADE</span>
-            <h1 class="pixel-banner-title">CULEBRITA, TENIS &amp; MINAS</h1>
+            <span class="pixel-kicker">ARCADE WEB • 60 FPS</span>
+            <h1 class="pixel-banner-title">CULEBRITA, TENIS, MINAS &amp; GOLF</h1>
         </div>
     </section>
 
@@ -189,6 +193,37 @@
             </div>
         </section>
 
+        <section class="hero-card golf-hero-card">
+            <div class="hero-copy">
+                <span class="overlay-badge pixel-badge golf-badge">Arcade Web • Golf 2.5D</span>
+                <h2 class="hero-title pixel-section-title">Apunta en parábola y busca el bajo par.</h2>
+                <p class="hero-subtitle">
+                    Campo 2.5D fluido con perspectiva real, línea parabólica con sombra en el césped, barra de potencia en PC o botón táctil en celular, viento dinámico y circuitos de 3 o 6 hoyos.
+                </p>
+
+                <div class="hero-actions">
+                    <a href="/golf" class="btn-primary hero-play-link pixel-nav-btn">
+                        <svg class="play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <use href="@($"{Assets["icons.svg"]}#play")" />
+                        </svg>
+                        <span>Jugar Golf</span>
+                    </a>
+
+                    @if (_jugadorActual is null)
+                    {
+                        <button type="button" class="btn-secondary hero-secondary-btn pixel-nav-btn" @onclick="AbrirModalPerfil">
+                            Crear mi perfil
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="hero-stage golf-hero-stage">
+                <canvas class="golf-hero-canvas" @ref="_golfHeroCanvasRef"></canvas>
+                <div class="hero-stage-tag">EN VIVO • AUTO-GOLF</div>
+            </div>
+        </section>
+
         <div class="landing-ranking-wrap">
             <TablaClasificacion Ranking="_ranking"
                                 PlayerId="@_playerId"
@@ -220,6 +255,7 @@
     private ElementReference _heroWrapperRef;
     private ElementReference _tennisHeroCanvasRef;
     private ElementReference _bmHeroCanvasRef, _bmHeroFrameRef, _bmHeroAreaRef;
+    private ElementReference _golfHeroCanvasRef;
 
     private bool _jsInicializado;
     private bool _disposed;
@@ -269,6 +305,7 @@
         await JS.InvokeVoidAsync("snakeHero.init", _heroCanvasRef, _heroWrapperRef);
         await JS.InvokeVoidAsync("tennisHero.init", _tennisHeroCanvasRef);
         await JS.InvokeVoidAsync("buscaminasHero.init", _bmHeroCanvasRef, _bmHeroFrameRef, _bmHeroAreaRef);
+        await JS.InvokeVoidAsync("golfHero.init", _golfHeroCanvasRef);
 
         _playerId = await JS.InvokeAsync<string>("snakeGame.getOrCreatePlayerId");
         await CargarPerfilYRankingAsync();
@@ -399,6 +436,7 @@
                 await JS.InvokeVoidAsync("snakeHero.dispose");
                 await JS.InvokeVoidAsync("tennisHero.dispose");
                 await JS.InvokeVoidAsync("buscaminasHero.dispose");
+                await JS.InvokeVoidAsync("golfHero.dispose");
                 await JS.InvokeVoidAsync("snakeAudio.dispose");
             }
             catch (JSDisconnectedException)
