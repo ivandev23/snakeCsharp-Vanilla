@@ -80,7 +80,7 @@ body {
     margin: 0;
     padding: 0;
     min-height: 100%;
-    font-family: "Outfit", system-ui, -apple-system, sans-serif;
+    font-family: "Silkscreen", monospace;
     background-color: var(--bg-page);
     color: var(--text-primary);
     transition: background-color 0.25s ease, color 0.25s ease;
@@ -325,7 +325,7 @@ body {
 }
 
 .overlay-score {
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 2.35rem;
     font-weight: 700;
     color: var(--accent-strong);
@@ -511,7 +511,7 @@ body {
 }
 
 .stat-value {
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 1.55rem;
     font-weight: 700;
     line-height: 1.15;
@@ -647,7 +647,7 @@ body {
 }
 
 .ranking-count-pill {
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 0.74rem;
     padding: 0.14rem 0.52rem;
     border-radius: 999px;
@@ -834,7 +834,7 @@ body {
 }
 
 .pixel-brand-title {
-    font-family: "Outfit", system-ui, sans-serif;
+    font-family: "Silkscreen", monospace;
     font-size: 1.08rem;
     font-weight: 800;
     letter-spacing: 0.02em;
@@ -843,7 +843,7 @@ body {
 
 .pixel-nav-btn,
 .pixel-badge {
-    font-family: "Outfit", system-ui, sans-serif;
+    font-family: "Silkscreen", monospace;
     letter-spacing: 0.01em;
 }
 
@@ -864,7 +864,7 @@ body {
 
 .pixel-kicker {
     display: inline-block;
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 0.74rem;
     font-weight: 700;
     letter-spacing: 0.12em;
@@ -879,7 +879,7 @@ body {
 
 .pixel-banner-title {
     margin: 0;
-    font-family: "Outfit", system-ui, sans-serif;
+    font-family: "Silkscreen", monospace;
     font-size: clamp(1.9rem, 4.4vw, 3.1rem);
     font-weight: 800;
     line-height: 1.12;
@@ -891,7 +891,7 @@ body {
 }
 
 .pixel-section-title {
-    font-family: "Outfit", system-ui, sans-serif;
+    font-family: "Silkscreen", monospace;
     letter-spacing: -0.03em;
 }
 
@@ -938,7 +938,7 @@ body {
 }
 
 .player-chip-score {
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 0.76rem;
     color: var(--accent-strong);
     font-weight: 700;
@@ -1045,7 +1045,7 @@ body {
     top: 0.75rem;
     right: 0.75rem;
     z-index: 2;
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 0.68rem;
     font-weight: 700;
     letter-spacing: 0.08em;
@@ -1180,7 +1180,7 @@ body {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.08em;
@@ -1293,7 +1293,7 @@ body {
 
 .ranking-search-count {
     flex-shrink: 0;
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 0.74rem;
     font-weight: 700;
     color: var(--text-secondary);
@@ -1309,7 +1309,7 @@ body {
     align-items: center;
     gap: 0.75rem;
     padding: 0.65rem 1.35rem;
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.08em;
@@ -1383,7 +1383,7 @@ body {
 }
 
 .pos-num {
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 1rem;
     font-weight: 700;
     min-width: 24px;
@@ -1421,7 +1421,7 @@ body {
     justify-content: center;
     padding: 0.2rem 0.55rem;
     border-radius: 6px;
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 0.72rem;
     font-weight: 700;
     text-transform: uppercase;
@@ -1431,7 +1431,7 @@ body {
 }
 
 .gap-cell {
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 0.82rem;
     color: var(--text-secondary);
     text-align: right;
@@ -1443,7 +1443,7 @@ body {
 }
 
 .pts-cell {
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 1.05rem;
     font-weight: 700;
     color: var(--accent-strong);
@@ -1750,7 +1750,7 @@ body {
 }
 
 kbd {
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 0.72rem;
     padding: 0.16rem 0.42rem;
     border-radius: 6px;
@@ -2109,7 +2109,7 @@ kbd {
 }
 
 .creator-handle {
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 0.78rem;
     color: var(--accent-strong);
     font-weight: 700;

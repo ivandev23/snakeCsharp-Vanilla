@@ -61,7 +61,7 @@
 }
 
 .golf-stat-val.mono {
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
 }
 
 .golf-canvas-frame {
@@ -137,7 +137,7 @@
 }
 
 .holeout-kicker {
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.08em;
@@ -197,7 +197,7 @@
 }
 
 .holeout-pill strong {
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 0.96rem;
 }
 
@@ -236,19 +236,19 @@
 }
 
 .sc-hole {
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 0.64rem;
     color: var(--text-secondary);
 }
 
 .sc-strokes {
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 0.94rem;
     font-weight: 800;
 }
 
 .sc-par {
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 0.62rem;
     color: var(--text-secondary);
 }
@@ -304,7 +304,7 @@
     padding: 0.2rem 0.58rem;
     border-radius: 999px;
     border: 1px solid var(--border-color);
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 0.85rem;
     font-weight: 700;
 }
@@ -374,7 +374,7 @@
 }
 
 .golf-chip-btn small {
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-size: 0.66rem;
     color: var(--text-secondary);
 }

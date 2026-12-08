@@ -652,7 +652,7 @@
 }
 
 .mono-val {
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-weight: 700;
 }
 
@@ -750,7 +750,7 @@
     min-width: 0;
     text-transform: uppercase;
     letter-spacing: 0.25em;
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Silkscreen", monospace;
     font-weight: 700;
     text-align: center;
 }

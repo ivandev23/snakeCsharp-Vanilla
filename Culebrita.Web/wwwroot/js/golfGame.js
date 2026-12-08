@@ -2062,7 +2062,7 @@
         const windMag = Math.hypot(state.windX, state.windZ).toFixed(1);
         const windAng = Math.atan2(state.windX, state.windZ);
         ctx.fillStyle = "#f1f5f9";
-        ctx.font = "600 6.8px 'Outfit', system-ui, sans-serif";
+        ctx.font = "600 6px 'Silkscreen', monospace";
         ctx.fillText(`Viento ${windMag}`, 13, 20.5);
 
         const ax = 72, ay = 18;
@@ -2095,7 +2095,7 @@
                 ctx.fillRect(avX - avR, avY - avR, avR * 2, avR * 2);
                 const initial = (playerProfile.name || "J").trim().charAt(0).toUpperCase() || "J";
                 ctx.fillStyle = "#f8fafc";
-                ctx.font = "700 7px 'Outfit', system-ui, sans-serif";
+                ctx.font = "700 6.5px 'Silkscreen', monospace";
                 ctx.textAlign = "center";
                 ctx.textBaseline = "middle";
                 ctx.fillText(initial, avX, avY + 0.5);
@@ -2110,7 +2110,7 @@
             ctx.stroke();
 
             ctx.fillStyle = "#f1f5f9";
-            ctx.font = "700 7px 'JetBrains Mono', monospace";
+            ctx.font = "700 6.2px 'Silkscreen', monospace";
             ctx.fillText(formatHudClock(state.elapsedSec), 110, 20.5);
 
             // Contenedor derecho: PIN, debajo HOYO X / Y, debajo puntos
@@ -2123,15 +2123,15 @@
             ctx.stroke();
 
             ctx.fillStyle = "#34d399";
-            ctx.font = "700 7.2px 'JetBrains Mono', monospace";
+            ctx.font = "700 6.4px 'Silkscreen', monospace";
             ctx.fillText(`PIN ${distCup}m`, W - 79, 19);
 
             ctx.fillStyle = "#f8fafc";
-            ctx.font = "700 6.8px 'Outfit', system-ui, sans-serif";
+            ctx.font = "700 6px 'Silkscreen', monospace";
             ctx.fillText(`HOYO ${hole.num} / ${state.holesTotal}`, W - 79, 31.5);
 
             ctx.fillStyle = "#facc15";
-            ctx.font = "700 6.8px 'JetBrains Mono', monospace";
+            ctx.font = "700 6px 'Silkscreen', monospace";
             ctx.fillText(`${state.score} PTS`, W - 79, 43.5);
         }
 
@@ -2164,12 +2164,12 @@
         }
 
         ctx.fillStyle = "#e2e8f0";
-        ctx.font = "700 5.8px 'JetBrains Mono', monospace";
+        ctx.font = "700 5.2px 'Silkscreen', monospace";
         ctx.fillText("PWR", bx - 1, by + bh + 10.5);
 
         // Banner breve solo durante el juego activo (el hoyo anotado ya muestra su tarjeta HTML dedicada en Golf.razor)
         if (state.banner && (demoMode || state.phase !== "hole_out")) {
-            ctx.font = "700 10px 'Outfit', system-ui, sans-serif";
+            ctx.font = "700 8.5px 'Press Start 2P', 'Silkscreen', monospace";
             const tw = ctx.measureText(state.banner.text).width;
             const px = (W - tw) * 0.5 - 12;
             ctx.fillStyle = "rgba(9, 14, 26, 0.85)";

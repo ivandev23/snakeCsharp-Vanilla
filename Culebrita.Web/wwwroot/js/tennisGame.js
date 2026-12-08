@@ -1800,12 +1800,12 @@
         ctx.fillRect(0, 78, W, 56);
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.font = "bold 14px monospace";
+        ctx.font = "bold 11px 'Press Start 2P', monospace";
         ctx.fillStyle = "#0f172a";
         ctx.fillText("PAUSA", W / 2 + 1, 95);
         ctx.fillStyle = "#ffe66d";
         ctx.fillText("PAUSA", W / 2, 94);
-        ctx.font = "bold 8px monospace";
+        ctx.font = "bold 7px 'Silkscreen', monospace";
         ctx.fillStyle = "#e2e8f0";
         const text = online.paused.length > 52 ? online.paused.slice(0, 51) + "…" : online.paused;
         ctx.fillText(text, W / 2, 116);
@@ -2353,7 +2353,7 @@
         if (state.callout) {
             const [text, sub] = String(state.callout.text).split("\n");
             ctx.save();
-            ctx.font = "bold 12px monospace";
+            ctx.font = "bold 9px 'Press Start 2P', monospace";
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             // Sombra pixelada dura (estilo arcade 16-bit)
@@ -2365,7 +2365,7 @@
             ctx.fillText(text, W / 2, 100);
             if (sub) {
                 // Segunda línea: placa oscura con el texto de la regla
-                ctx.font = "bold 7px monospace";
+                ctx.font = "bold 6.5px 'Silkscreen', monospace";
                 const w = Math.ceil(ctx.measureText(sub).width) + 10;
                 ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
                 ctx.fillRect(Math.round(W / 2 - w / 2), 110, w, 11);
